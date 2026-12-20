@@ -584,7 +584,7 @@ function renderHead(){
   $('wlabel').textContent=dm(s)+' – '+dm(e)+'.'+e.getFullYear();
   $('ttl').textContent=isDay?'לוח אימונים':TITLES[ui.tab];
   document.body.classList.toggle('is-home',ui.tab==='home');
-  $('weekctl').hidden=!isDay;$('hback').hidden=ui.tab==='home'||ui.tab==='gate';
+  $('weekctl').hidden=!isDay;$('hback').hidden=ui.tab==='home'||ui.tab==='gate'||(!isMgr()&&!ui.sel);
   document.querySelector('.eyebrow').textContent=me?.name?'שלום '+me.name+' · אקדמיה לטניס שולחן':'אקדמיה לטניס שולחן · וינגייט';$('hback').setAttribute('aria-label',ui.sel?'חזרה לאימוני היום':'חזרה לדשבורד');
   $('status').hidden=ui.tab==='gate';
   $('tabs').hidden=!isDay;
@@ -648,7 +648,7 @@ function tilesFor(w,d){
 function renderDay(d){
   const slot=ui.sel&&SCHED[d].find(s=>vis(s.id)&&sid(ui.week,d,s.id)===ui.sel);
   if(slot){$('view').innerHTML=`<div class="one">${card(d,slot)}</div>`;return}
-  $('view').innerHTML=`<div class="tiles">${tilesFor(ui.week,d)}</div>`;
+  $('view').innerHTML=`<div class="tiles">${tilesFor(ui.week,d)}</div>`+(isMgr()?'':`<button class="linkbtn" data-signout="1">יציאה${myEmail?' · '+esc(myEmail):''}</button>`);
 }
 // sessions of the current month that already happened (today's only once touched)
 function monthHist(){const t=new Date();return history(ymd(new Date(t.getFullYear(),t.getMonth(),1)))}
@@ -858,6 +858,8 @@ let lastScreen='';
 function render(){
   if(gated()){ui.tab='gate';ui.sel=null;closeSheet()}
   else if(ui.tab==='gate')ui.tab='home';
+  // coaches skip the dashboard, reports and permissions: they land straight on today's sessions in the weekly board
+  if(!gated()&&!isMgr()&&typeof ui.tab!=='number'){ui.week=ymd(sunday(new Date()));ui.tab=Math.min(new Date().getDay(),5);ui.sel=null}
   const scr=ui.tab+'|'+ui.week+'|'+(ui.sel||'')+'|'+authState+accessState,fresh=scr!==lastScreen;lastScreen=scr;
   renderHead();
   if(ui.tab==='gate')renderGate();else if(ui.tab==='perm')renderPerm();
