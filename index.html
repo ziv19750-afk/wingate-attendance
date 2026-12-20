@@ -570,7 +570,6 @@ user:'M20 21v-1a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v1M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 
 clock:'M12 7v5l3 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
 lock:'M7 11V7a5 5 0 0 1 10 0v4M5 11h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z',
 out:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
-upload:'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12',
 back:'m9 18 6-6-6-6',fwd:'m15 18-6-6 6-6',down:'m6 9 6 6 6-6',plus:'M12 5v14M5 12h14',x:'M18 6 6 18M6 6l12 12',
 search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',ban:'M4.9 4.9l14.2 14.2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z'};
 const ic=(k,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
@@ -689,7 +688,6 @@ function renderHome(){
     <button class="pill blue" data-tab="day">${ic('cal')}לוח השבוע</button>
   </div>
   ${isMgr()?`<button class="big wide" data-perm="1"><span>הרשאות מאמנים</span><i class="badge blue">${cfg.list.length}</i></button>`:''}
-  ${isMgr()?importBtn():''}
   <h2 class="sec-t">${allowed?'הקבוצות שלי':'קבוצות'}</h2>
   <div class="glist">${mySlots.map((x,k)=>{const v=slotPct(x.id),c=coachOf(x.id);return `<button class="gcard" data-slot="${x.id}" data-cat="${catOf(x.id)}">
     ${ic('fwd','chev')}<span class="gt"><b>${x.n}</b><small>${c?esc(c)+' · ':''}${slotDays(x.id)} · ${GROUPS[x.g].p.length} שחקנים</small></span>
@@ -856,22 +854,6 @@ function renderPerm(){
     <button class="pill blue" type="submit">${ic('check')}שמירת הרשימה</button><p class="why" id="rostererr" role="alert"></p></form>`;
 }
 
-/* IMPORT-START: one-time import of wingate-data.json (remove after the move is confirmed) */
-function importBtn(){return `<label class="big wide" style="cursor:pointer"><span>ייבוא נתונים (חד-פעמי)</span><i class="badge blue">${ic('upload')}</i><input type="file" id="importf" accept=".json,application/json" hidden></label>`}
-async function runImport(file){
-  let data;try{data=JSON.parse(await file.text())}catch(e){setStatus('הקובץ לא תקין: '+errText(e),true);return}
-  const ses=data&&data.sessions&&typeof data.sessions==='object'?data.sessions:{},acc=data&&data.access&&typeof data.access==='object'?data.access:{};
-  const ops=[];
-  Object.entries(ses).forEach(([id,x])=>{if(/^\d{4}-\d{2}-\d{2}_\d_[a-z]{2}$/.test(id)&&x&&typeof x==='object')ops.push(['sessions/'+id,x])});
-  if(data&&data.roster)ops.push(['config/roster',{big:data.roster.big||[],small:data.roster.small||[]}]);
-  Object.entries(acc).forEach(([em,x])=>{const e=String(em).trim().toLowerCase();if(/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(e)&&x)ops.push(['access/'+e,{name:String(x.name||e),slots:Array.isArray(x.slots)?x.slots:[],admin:x.admin===true}])});
-  if(!ops.length){setStatus('לא נמצאו נתונים לייבוא בקובץ.',true);return}
-  if(!confirm('לייבא '+ops.length+' מסמכים ל-Firestore? מסמכים קיימים עם אותו מזהה יוחלפו.'))return;
-  try{for(let i=0;i<ops.length;i+=400){const b=db.batch();ops.slice(i,i+400).forEach(([p,x])=>b.set(db.doc(p),x));await b.commit()}
-    setStatus('✓ יובאו '+ops.length+' מסמכים ('+Object.keys(ses).length+' אימונים)')}
-  catch(e){setStatus('הייבוא נכשל ('+errText(e)+')',true)}
-}
-/* IMPORT-END */
 
 let lastScreen='';
 function render(){
@@ -904,7 +886,6 @@ const sesByKey=k=>{const[w,d,s]=k.split('_');return JSON.parse(JSON.stringify(se
 
 $('view').addEventListener('change',e=>{
   const t=e.target;
-  if(t.id==='importf'){const f=t.files&&t.files[0];t.value='';if(f)runImport(f);return}
   if(t.matches('input.coachin')){const ses=sesByKey(t.dataset.k),v=t.value.trim().replace(/\s+/g,' ').slice(0,40);if(v!==(ses.coach||'')){if(v)ses.coach=v;else delete ses.coach;pending=false;save(ses)}return}
   if(!t.matches('select.st'))return;
   const ses=sesByKey(t.dataset.k);
