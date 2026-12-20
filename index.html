@@ -824,17 +824,12 @@ function friendlyAuthError(e){
   if(c==='auth/network-request-failed')return 'אין חיבור לאינטרנט. נסו שוב.';
   return 'הכניסה נכשלה ('+(c||errText(e))+'). נסו שוב.';
 }
-// popup first (works on desktop and on most phones); full-page redirect only when the browser blocks popups
+// full-page redirect: the auth helper is self-hosted on this same domain, so it works in every browser and in the home-screen app
 async function signIn(){
-  gateErr='';
+  gateErr='';authState='loading';render();
   const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
-  try{await auth.signInWithPopup(p)}
-  catch(e){
-    if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/web-storage-unsupported'].includes(e.code)){
-      try{await auth.signInWithRedirect(p);return}catch(e2){gateErr=friendlyAuthError(e2)}
-    }else gateErr=friendlyAuthError(e);
-    render();
-  }
+  try{await auth.signInWithRedirect(p)}
+  catch(e){authState='out';gateErr=friendlyAuthError(e)||'הכניסה נכשלה. נסו שוב.';render()}
 }
 
 /* ---------- permissions screen: writes to the access collection (one document per coach, by email) ---------- */
