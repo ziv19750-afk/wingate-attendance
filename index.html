@@ -400,13 +400,16 @@ const FIREBASE_CONFIG={
 };
 
 /* the player list lives only in Firestore (config/roster), behind the security rules */
-let BIG=[],SMALL=[];
+let BIG=[],SMALL=[],COACH_DEF={};
 const GROUPS={b:{n:'גדולים',p:[]},s:{n:'קטנים',p:[]},a:{n:'גדולים + קטנים',p:[]}};
 function setRoster(r){
   const clean=a=>[...new Set((Array.isArray(a)?a:[]).map(x=>String(x).trim().replace(/\s+/g,' ')).filter(Boolean))];
   BIG=clean(r?.big);SMALL=clean(r?.small).filter(x=>!BIG.includes(x));
   GROUPS.b.p=BIG;GROUPS.s.p=SMALL;GROUPS.a.p=[...BIG,...SMALL];
+  COACH_DEF=r&&r.coaches&&typeof r.coaches==='object'?{...r.coaches}:{};
 }
+// regular coach for a weekday (0-5) and slot, set by a manager on the permissions screen
+const defCoach=(d,slot)=>String(COACH_DEF[d+'_'+slot]||'').trim();
 const MB={id:'mb',n:'בוקר גדולים',g:'b'},MS={id:'ms',n:'בוקר קטנים',g:'s'},EV={id:'ev',n:'ערב',g:'a'},NS={id:'ns',n:'צהריים קטנים',g:'s'},EB={id:'eb',n:'ערב גדולים',g:'b'};
 const SCHED=[[MS,MB,EV],[MB,EV],[MB,NS,EB],[MB,NS,EB],[MB,EV],[MB]];
 const DAYN=['ראשון','שני','שלישי','רביעי','חמישי','שישי'];
@@ -501,7 +504,7 @@ function recap(d,slot){
 
 /* ---------- storage: Cloud Firestore ---------- */
 async function save(ses){
-  if(me&&!ses.coach)ses.coach=me.name;
+  if(!ses.coach){const dc=defCoach(ses.day,ses.slot);if(dc)ses.coach=dc;else if(me&&me.name)ses.coach=me.name}
   ses.ts=Date.now();sessions[ses.id]=ses;render();
   if(!db)return;
   try{await db.doc('sessions/'+ses.id).set(JSON.parse(JSON.stringify(ses)))}
@@ -608,7 +611,7 @@ function card(d,slot){
       <div class="count"><span class="ring" data-cat="${catOf(slot.id)}"><svg viewBox="0 0 60 60" aria-hidden="true"><circle class="tr" cx="30" cy="30" r="24"/><circle class="pr" cx="30" cy="30" r="24" style="--C:150.8;stroke-dasharray:150.8;stroke-dashoffset:${(150.8*(1-Math.min(n,MAX)/MAX)).toFixed(1)}"/></svg><span><b>${n}</b><small>מתוך ${MAX}</small></span></span>
       <div class="chips">${over?`<span class="chip over">חריגה +${n-MAX}</span>`:''}<span class="chip ${par?'even':'odd'}">${par?'זוגי':'אי־זוגי'}</span></div></div></div>
     <div class="meter"><i class="${over?'over':''}" style="width:${Math.min(100,n/MAX*100)}%"></i></div>
-    <label class="coach">מאמן/ת<input class="coachin" data-k="${key}" list="coaches" value="${esc(ses.coach||'')}" placeholder="${esc(lastCoach(slot.id,ses.id)||'מי מאמן היום?')}" autocomplete="off"></label>
+    <label class="coach">מאמן/ת<input class="coachin" data-k="${key}" list="coaches" value="${esc(ses.coach||defCoach(d,slot.id))}" placeholder="${esc(lastCoach(slot.id,ses.id)||'מי מאמן היום?')}" autocomplete="off"></label>
     <datalist id="coaches">${coachNames().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
     <ul>${regs}</ul>
     ${ses.ext.length?`<div class="sec">אקסטרנים ותוספות</div><ul>${exts}</ul>`:''}
@@ -627,13 +630,13 @@ function alertsBox(){
   const a=alerts();if(!a.length)return '';
   return `<section class="alerts" aria-label="דורש תשומת לב"><h2>${ic('alert')}דורש תשומת לב</h2>${a.map(x=>`<div class="al"><i class="${x.c}">${x.t}</i><div><b>${esc(x.p)}</b>${x.why?` <span class="why">· ${esc(x.why)}</span>`:''}</div></div>`).join('')}</section>`;
 }
-function coachNames(){return[...new Set(Object.values(sessions).map(x=>x.coach).filter(Boolean))].sort()}
+function coachNames(){return[...new Set([...Object.values(sessions).map(x=>x.coach),...Object.values(COACH_DEF)].filter(Boolean))].sort()}
 // last coach saved for this slot before the given session, shown as a hint when none is set
 function lastCoach(slot,before){let b=null;Object.values(sessions).forEach(x=>{if(x.slot===slot&&x.coach&&x.id<before&&(!b||x.id>b.id))b=x});return b?.coach||''}
 function tile(w,d,slot){
   const ses=getW(w,d,slot),n=countOf(ses,slot),date=ymd(addDays(parse(w),d)),t=todayStr(),c=catOf(slot.id);
   const st=ses.cancelled?['no','בוטל']:sessions[ses.id]?['ok','סומן']:date<t?['warn','לא סומן']:date===t?['warn','ממתין לסימון']:['','מתוכנן'];
-  const coach=ses.coach||lastCoach(slot.id,ses.id);
+  const coach=ses.coach||defCoach(d,slot.id)||lastCoach(slot.id,ses.id);
   const C=2*Math.PI*24,off=ses.cancelled?C:C*(1-Math.min(n,MAX)/MAX);
   return `<button class="tile${ses.cancelled?' x':''}" data-cat="${c}" data-sel="${ses.id}" aria-label="${slot.n}, ${ses.cancelled?'בוטל':n+' מתוך '+MAX}, ${st[1]}">
     <i class="dot">${ic(c)}</i>
@@ -667,7 +670,7 @@ function renderHome(){
   const fy=forYou(),badge=fy.al.length+fy.un.length;
   const R1=52,R2=38,C1=2*Math.PI*R1,C2=2*Math.PI*R2,f2=today.length?filled/today.length:0;
   const slotPct=id=>{let a=0,b=0;mh.filter(h=>h.slot.id===id).forEach(h=>GROUPS[h.slot.g].p.forEach(p=>{b++;if(!h.ses.absent[p])a++}));return b?Math.round(a/b*100):null};
-  const coachOf=id=>{let c='';Object.values(sessions).forEach(x=>{if(x.slot===id&&x.coach&&(!c||x.id>c.id))c=x});return c?.coach||''};
+  const coachOf=id=>{const dd2=SCHED.findIndex(sl=>sl.some(x=>x.id===id));const dc=SCHED.map((sl,i)=>sl.some(x=>x.id===id)?defCoach(i,id):'').filter(Boolean);if(dc.length)return [...new Set(dc)].join(' / ');let c='';Object.values(sessions).forEach(x=>{if(x.slot===id&&x.coach&&(!c||x.id>c.id))c=x});return c?.coach||''};
   $('view').innerHTML=`
   <div class="duo">
     <button class="big" data-foryou="1"><span>בשבילך</span>${badge?`<i class="badge" data-count="${badge}">${badge}</i>`:`<i class="badge ok">${ic('check')}</i>`}</button>
@@ -850,7 +853,10 @@ function renderPerm(){
   <form class="panel roster" id="rosterf"><h3>רשימת השחקנים</h3><p class="why">שם אחד בכל שורה. שינוי שם של שחקן קיים מנתק אותו מההיסטוריה שלו.</p>
     <label for="rb">גדולים</label><textarea id="rb" dir="rtl">${esc(BIG.join('\n'))}</textarea>
     <label for="rs">קטנים</label><textarea id="rs" dir="rtl">${esc(SMALL.join('\n'))}</textarea>
-    <button class="pill blue" type="submit">${ic('check')}שמירת הרשימה</button><p class="why" id="rostererr" role="alert"></p></form>`;
+    <button class="pill blue" type="submit">${ic('check')}שמירת הרשימה</button><p class="why" id="rostererr" role="alert"></p></form>
+  <form class="panel roster" id="coachf"><h3>מאמנים קבועים</h3><p class="why">מי מאמן בדרך כלל בכל אימון. אפשר עדיין לשנות לאימון מסוים בתוך כרטיס האימון.</p>
+    ${SCHED.map((sl,d)=>sl.map(x=>`<label for="dc-${d}-${x.id}">יום ${DAYN[d]} · ${x.n}</label><input class="dcin" id="dc-${d}-${x.id}" data-key="${d}_${x.id}" value="${esc(defCoach(d,x.id))}" maxlength="40" autocomplete="off" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:44px">`).join('')).join('')}
+    <button class="pill blue" type="submit">${ic('check')}שמירת המאמנים הקבועים</button><p class="why" id="coacherr" role="alert"></p></form>`;
 }
 
 
@@ -941,7 +947,10 @@ $('view').addEventListener('submit',async e=>{
   if(f.id==='rosterf'){const lines=id=>$(id).value.split('\n').map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean);
     const big=[...new Set(lines('rb'))],small=[...new Set(lines('rs'))].filter(x=>!big.includes(x));
     pending=false;document.activeElement?.blur();
-    try{await db.doc('config/roster').set({big,small});setStatus('✓ רשימת השחקנים נשמרה')}catch(err){$('rostererr').textContent='השמירה נכשלה ('+errText(err)+')'}}
+    try{await db.doc('config/roster').set({big,small},{merge:true});setStatus('✓ רשימת השחקנים נשמרה')}catch(err){$('rostererr').textContent='השמירה נכשלה ('+errText(err)+')'}}
+  if(f.id==='coachf'){const coaches={};f.querySelectorAll('input.dcin').forEach(i=>{const v=i.value.trim().replace(/\s+/g,' ').slice(0,40);if(v)coaches[i.dataset.key]=v});
+    pending=false;document.activeElement?.blur();
+    try{await db.doc('config/roster').update({coaches});setStatus('✓ המאמנים הקבועים נשמרו')}catch(err){$('coacherr').textContent='השמירה נכשלה ('+errText(err)+')'}}
 });
 $('view').addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t.dataset.enter)return;e.preventDefault();if(t.dataset.enter==='add')doAdd(t.dataset.k);else doCancel(t.dataset.k)});
 addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('sheet').hidden){closeSheet();return}if(Object.keys(open).length){open={};render()}});
