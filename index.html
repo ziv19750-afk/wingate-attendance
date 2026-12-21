@@ -263,6 +263,10 @@ header .logo{display:block}
 .big{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:0;border-radius:22px;padding:18px 20px;min-height:72px;font-size:19px;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.06)}
 .badge{display:grid;place-items:center;min-width:40px;height:40px;padding:0 8px;border-radius:999px;background:var(--sand);color:var(--sandt);font-style:normal;font-size:16px;font-weight:700}
 .badge.ok{background:var(--cgl);color:var(--cgt)}
+.badge.goal{display:inline-flex;align-items:center;gap:6px;background:#FFF1DB;color:#B25E00}
+.gdom{display:inline-block;font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c);margin-inline-end:6px}
+.gst{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.gst .tbtn[aria-pressed=true]{background:var(--c);color:#fff}
+.gwarn{color:#B25E00;font-size:14px;margin-top:4px}
 .badge.inj{display:inline-flex;align-items:center;gap:6px;background:#FDE8E8;color:#D92D20}
 .badge .ic,.bi .ic{width:22px;height:22px}
 .bi{color:var(--cb);font-style:normal;display:grid}
@@ -492,8 +496,8 @@ const isMgr=()=>me?.admin===true;
 // the injuries list is medical information: only managers and people given injuries access may see it
 const canInj=()=>isMgr()||me?.injuries===true;
 // support meeting and fortnightly plan: managers, and people given that section in their access entry
-const canMeet=()=>isMgr()||me?.meetings===true,canPlan=()=>isMgr()||me?.plans===true;
-let MEET=[],meetReady=false,PLANS=[],planReady=false;
+const canMeet=()=>isMgr()||me?.meetings===true,canPlan=()=>isMgr()||me?.plans===true,canGoals=()=>isMgr()||me?.goals===true;
+let MEET=[],meetReady=false,PLANS=[],planReady=false,GOALS=[],goalReady=false;
 let INJ=[],injReady=false,EVENTS=[],evReady=false;
 const visPlayers=()=>!allowed?GROUPS.a.p:[...new Set(SCHED.flat().filter(x=>allowed.has(x.id)).flatMap(x=>slotPlayers(x)))];
 const gated=()=>authState!=='in'||accessState!=='ok'||!me;
@@ -565,14 +569,15 @@ function stopAll(){Object.keys(unsub).forEach(stop)}
 let subKey='';
 // re-subscribe to the data this person may read: everything for a manager, only their groups for a coach
 function resubscribe(){
-  const key=!me?'':me.admin===true?'admin':'coach:'+[...(me.slots||[])].sort().join(',')+(me.injuries===true?'|inj':'')+(me.meetings===true?'|meet':'')+(me.plans===true?'|plan':'');
+  const key=!me?'':me.admin===true?'admin':'coach:'+[...(me.slots||[])].sort().join(',')+(me.injuries===true?'|inj':'')+(me.meetings===true?'|meet':'')+(me.plans===true?'|plan':'')+(me.goals===true?'|goal':'');
   if(key===subKey)return;subKey=key;
-  ['sessions','roster','access','injuries','events','meetings','plans'].forEach(stop);EVENTS=[];evReady=false;MEET=[];meetReady=false;PLANS=[];planReady=false;sessions={};cfg={list:[]};cfgReady=false;rosterReady=false;setRoster(null);INJ=[];injReady=false;
+  ['sessions','roster','access','injuries','events','meetings','plans','goals'].forEach(stop);GOALS=[];goalReady=false;EVENTS=[];evReady=false;MEET=[];meetReady=false;PLANS=[];planReady=false;sessions={};cfg={list:[]};cfgReady=false;rosterReady=false;setRoster(null);INJ=[];injReady=false;
   if(!me)return;
   subscribeRoster();
   if(canInj())subscribeInj();
   if(canMeet())subscribeList('meetings',x=>{MEET=x;meetReady=true});
   if(canPlan())subscribeList('plans',x=>{PLANS=x;planReady=true});
+  if(canGoals())subscribeList('goals',x=>{GOALS=x;goalReady=true});
   subscribeEvents();
   if(me.admin===true){subscribe(db.collection('sessions'));subscribeCfg()}
   else if((me.slots||[]).length)subscribe(db.collection('sessions').where('slot','in',[...me.slots].slice(0,30)));
@@ -609,7 +614,7 @@ function subscribeInj(){
 // coaches and their groups, edited by a manager on the permissions screen
 function subscribeCfg(){
   unsub.access=db.collection('access').onSnapshot(snap=>{
-    cfg={list:snap.docs.map(d=>{const x=d.data();return{id:d.id,email:d.id,name:x.name||d.id,slots:[...(x.slots||[])],admin:x.admin===true,injuries:x.injuries===true,meetings:x.meetings===true,plans:x.plans===true}}).sort((a,b)=>(b.admin-a.admin)||a.name.localeCompare(b.name,'he'))};
+    cfg={list:snap.docs.map(d=>{const x=d.data();return{id:d.id,email:d.id,name:x.name||d.id,slots:[...(x.slots||[])],admin:x.admin===true,injuries:x.injuries===true,meetings:x.meetings===true,plans:x.plans===true,goals:x.goals===true}}).sort((a,b)=>(b.admin-a.admin)||a.name.localeCompare(b.name,'he'))};
     cfgReady=true;safeRender();
   },err=>setStatus('לא הצלחתי לטעון את ההרשאות ('+errText(err)+')',true));
 }
@@ -643,15 +648,16 @@ back:'m9 18 6-6-6-6',fwd:'m15 18-6-6 6-6',down:'m6 9 6 6 6-6',plus:'M12 5v14M5 1
 search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',ban:'M4.9 4.9l14.2 14.2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
 f:'M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11',
 inj:'M6 7.5h12a4.5 4.5 0 0 1 0 9H6a4.5 4.5 0 0 1 0-9zM9 7.5v9M15 7.5v9M11 10.5h.01M13 10.5h.01M11 13.5h.01M13 13.5h.01M4.5 12h.01M19.5 12h.01'};
+IC.goal='M3 13a8 8 0 1 0 16 0a8 8 0 1 0-16 0M7 13a4 4 0 1 0 8 0a4 4 0 1 0-8 0M11 13h.01M11 13 21 3M15.5 5.5v3h3M18 3v3h3';
 const ic=(k,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
-const TITLES={home:'דשבורד',rep:'דוחות',perm:'הרשאות מאמנים',gate:'נוכחות באימונים',inj:'פציעות',cal:'לוח תחרויות',meet:'ישיבת מעטפת',plan:'תכנון דו שבועי'};
+const TITLES={home:'דשבורד',rep:'דוחות',perm:'הרשאות מאמנים',gate:'נוכחות באימונים',inj:'פציעות',cal:'לוח תחרויות',meet:'ישיבת מעטפת',plan:'תכנון דו שבועי',goals:'מטרות'};
 function renderHead(){
   const s=parse(ui.week),e=addDays(s,5),t=todayStr();
   const isDay=typeof ui.tab==='number';
   $('wlabel').textContent=dm(s)+' – '+dm(e)+'.'+e.getFullYear();
   $('ttl').textContent=isDay?'לוח אימונים':TITLES[ui.tab];
   document.body.classList.toggle('is-home',ui.tab==='home');
-  $('weekctl').hidden=!isDay;$('hback').hidden=ui.tab==='home'||ui.tab==='gate'||(!isMgr()&&!ui.sel&&!['inj','cal','meet','plan'].includes(ui.tab));
+  $('weekctl').hidden=!isDay;$('hback').hidden=ui.tab==='home'||ui.tab==='gate'||(!isMgr()&&!ui.sel&&!['inj','cal','meet','plan','goals'].includes(ui.tab));
   document.querySelector('.eyebrow').textContent=me?.name?'שלום '+me.name+' · אקדמיה לטניס שולחן':'אקדמיה לטניס שולחן · וינגייט';$('hback').setAttribute('aria-label',ui.sel?'חזרה לאימוני היום':'חזרה לדשבורד');
   $('status').hidden=ui.tab==='gate';
   $('tabs').hidden=!isDay;
@@ -717,7 +723,7 @@ function renderDay(d){
   const slot=ui.sel&&SCHED[d].find(s=>vis(s.id)&&sid(ui.week,d,s.id)===ui.sel);
   if(slot){$('view').innerHTML=`<div class="one">${card(d,slot)}</div>`;return}
   // coaches: the sessions to mark come first; the competitions board and injuries sit below them as smaller links
-  const extras=isMgr()?'':`<div class="xlinks"><button class="xlink" data-tab="cal">${ic('cal')}<span>לוח תחרויות</span>${calUpcoming().length?`<i>${calUpcoming().length}</i>`:''}</button>${canInj()?`<button class="xlink" data-tab="inj">${ic('inj')}<span>פציעות</span>${injActive().length?`<i class="no">${injActive().length}</i>`:''}</button>`:''}${canMeet()?`<button class="xlink" data-tab="meet">${ic('check')}<span>ישיבת מעטפת</span>${openTasks().length?`<i>${openTasks().length}</i>`:''}</button>`:''}${canPlan()?`<button class="xlink" data-tab="plan">${ic('list')}<span>תכנון דו שבועי</span></button>`:''}</div>`;
+  const extras=isMgr()?'':`<div class="xlinks"><button class="xlink" data-tab="cal">${ic('cal')}<span>לוח תחרויות</span>${calUpcoming().length?`<i>${calUpcoming().length}</i>`:''}</button>${canInj()?`<button class="xlink" data-tab="inj">${ic('inj')}<span>פציעות</span>${injActive().length?`<i class="no">${injActive().length}</i>`:''}</button>`:''}${canMeet()?`<button class="xlink" data-tab="meet">${ic('check')}<span>ישיבת מעטפת</span>${openTasks().length?`<i>${openTasks().length}</i>`:''}</button>`:''}${canPlan()?`<button class="xlink" data-tab="plan">${ic('list')}<span>תכנון דו שבועי</span></button>`:''}${canGoals()?`<button class="xlink" data-tab="goals">${ic('goal')}<span>מטרות</span>${goalsDue().length?`<i>${goalsDue().length}</i>`:''}</button>`:''}</div>`;
   $('view').innerHTML=`<div class="tiles">${tilesFor(ui.week,d)}</div>`+extras+(isMgr()?'':`<button class="linkbtn" data-signout="1">יציאה${myEmail?' · '+esc(myEmail):''}</button>`);
 }
 // sessions of the current month that already happened (today's only once touched)
@@ -763,6 +769,7 @@ function renderHome(){
   </div>
   <button class="big wide" data-tab="meet"><span>ישיבת מעטפת</span><i class="badge${openTasks().length?'':' ok'}">${openTasks().length||ic('check')}</i></button>
   <button class="big wide" data-tab="plan"><span>תכנון דו שבועי</span><i class="bi">${ic('list')}</i></button>
+  <button class="big wide" data-tab="goals"><span>מטרות</span><i class="badge goal">${ic('goal')}${goalsDue().length?`<span>${goalsDue().length}</span>`:''}</i></button>
   <button class="big wide" data-tab="cal"><span>לוח תחרויות</span><i class="badge blue">${calUpcoming().length||ic('cal')}</i></button>
   ${canInj()?`<button class="big wide" data-tab="inj"><span>פציעות</span><i class="badge inj">${ic('inj')}${injActive().length?`<span>${injActive().length}</span>`:''}</i></button>`:''}
   ${isMgr()?`<button class="big wide" data-perm="1"><span>הרשאות מאמנים</span><i class="badge blue">${cfg.list.length}</i></button>`:''}
@@ -796,6 +803,7 @@ function playerHtml(p){
   const nextAppt=inj.flatMap(x=>(x.appts||[]).filter(a=>a.date>=t)).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')))[0];
   const evs=(typeof EVENTS!=='undefined'?EVENTS:[]).filter(e=>(e.players||[]).includes(p)&&(e.until||e.from)>=t).sort((a,b)=>a.from.localeCompare(b.from)).slice(0,3);
   return `${order.length>1&&i>=0?`<div class="pnav"><button class="tbtn" data-player="${esc(prev)}">‹ ${esc(prev)}</button><span>${i+1} מתוך ${order.length}</span><button class="tbtn" data-player="${esc(next)}">${esc(next)} ›</button></div>`:''}
+  ${canGoals()?goalsMini(p):''}
   <p class="sh-lead">${BIG.includes(p)?'גדולים':'קטנים'} · נוכחות מההתחלה</p>
   <div class="tri"><div class="st"><b>${pctTxt(sp.t)}</b><span>טנ״ש</span></div><div class="st"><b>${pctTxt(sp.f)}</b><span>כושר</span></div><div class="st"><b>${pctTxt(sp.a)}</b><span>כללי</span></div></div>
   <p class="why" style="margin:-6px 4px 14px">החודש: טנ״ש ${pctTxt(spM.t)} · כושר ${pctTxt(spM.f)} · כללי ${pctTxt(spM.a)} · ${log.filter(x=>!x.in).length} היעדרויות מההתחלה</p>
@@ -999,6 +1007,91 @@ function renderPlan(){
   $('view').innerHTML=`${add}${seg}${!planReady?'<p class="why">טוען…</p>':''}${body}`;
 }
 
+
+/* ---------- player goals: 2–4 focused goals per work period, by the method of the work meeting ---------- */
+const GSTAGE={zt:'כיתות ז׳ עד ט׳',yb:'כיתות י׳ עד י״ב',res:'עתודה'};
+const GSTAGEH={zt:'המוקד הוא בניית שחקן עתידי. התוצאה בתחרות משמשת לבדיקת ההעברה של היכולת מהאימון למשחק.',
+  yb:'אותם תחומים, עם דרישה ברורה יותר להעברה לתחרות: מאזן מול יריבים, ניצחונות מול רמה מסוימת, ביצועים בתחרויות מטרה, מגמת דירוג.',
+  res:'משלבים דירוג, איכות יריבים, תחרויות מטרה ומדדי ביצוע. דירוג לבדו אינו מספיק.'};
+const GDOM={zt:['טכני','טקטי','פיזי','מנטלי/הרגלים'],yb:['טכני','טקטי','פיזי','מנטלי/הרגלים','תחרותי'],res:['תוצאה','רמת תחרות','ביצוע','דירוג']};
+const GDCOL={'טכני':'#2E86AB','טקטי':'#8E44AD','פיזי':'#2F9E5B','מנטלי/הרגלים':'#D7263D','תחרותי':'#E0A100','תוצאה':'#E4572E','רמת תחרות':'#5C6BC0','ביצוע':'#13A3A3','דירוג':'#8D6E63'};
+const GSTAT={open:['בתהליך','var(--cb)'],done:['הושגה','var(--okbar)'],part:['חלקית','#E0A100'],miss:['לא הושגה','var(--red)']};
+// the current period of each player is the one that started last; older ones are the history
+function goalsOf(p){return GOALS.filter(g=>g.player===p).sort((a,b)=>(b.from||'').localeCompare(a.from||'')||(b.ts||0)-(a.ts||0))}
+const goalCur=p=>goalsOf(p)[0];
+// goals still open whose check date is within a week or already passed
+function goalsDue(){if(!canGoals())return[];const lim=ymd(addDays(new Date(),7)),out=[];
+  GROUPS.a.p.forEach(p=>{const g=goalCur(p);(g?.items||[]).forEach(it=>{if((it.status||'open')==='open'&&it.check&&it.check<=lim)out.push({p,it})})});
+  return out.sort((a,b)=>a.it.check.localeCompare(b.it.check))}
+const gDate=s=>s?fmtD(s)+'.'+s.slice(2,4):'';
+function goalCard(g,it,edit){const st=GSTAT[it.status||'open']||GSTAT.open,t=todayStr(),late=(it.status||'open')==='open'&&it.check&&it.check<t;
+  const row=(k,v)=>v?`<div class="dl"><span>${k}</span><span style="white-space:pre-wrap;text-align:start">${esc(v)}</span></div>`:'';
+  return `<div style="padding:12px 0;border-top:.5px solid var(--line)">
+    <div><span class="gdom" style="--c:${GDCOL[it.domain]||'var(--cb)'}">${esc(it.domain||'מטרה')}</span><span class="gdom" style="--c:${st[1]}">${st[0]}</span></div>
+    <p style="font-size:17px;font-weight:700;margin:8px 0 4px;white-space:pre-wrap">${esc(it.text)}</p>
+    ${row('מדד',it.measure)}${row('הפער',it.gap)}${row('נדרש מהמעטפת',it.support)}${row('אחראי/ת',it.owner)}
+    ${it.check?`<div class="dl"><span>בדיקה הבאה</span><span style="${late?'color:var(--red);font-weight:700':''}">${gDate(it.check)}${late?' · עבר המועד':''}</span></div>`:''}
+    ${row('הערה',it.note)}
+    ${!it.measure||!it.check?`<p class="gwarn">${ic('alert')} ${!it.measure?'חסר מדד':'חסר מועד בדיקה'}: אם אי אפשר לדעת בעוד 3 חודשים אם הייתה התקדמות, המטרה לא מוגדרת מספיק טוב.</p>`:''}
+    ${edit?`<div class="gst">${Object.entries(GSTAT).map(([k,v])=>`<button class="tbtn" style="--c:${v[1]}" data-gstat="${esc(g.id)}|${esc(it.id)}|${k}" aria-pressed="${(it.status||'open')===k}">${v[0]}</button>`).join('')}</div>`:''}</div>`}
+function goalPeriodHtml(g,cur){const its=g.items||[],done=its.filter(x=>x.status==='done').length;
+  return `<div class="panel pc"${cur?' style="border-inline-start:4px solid #B25E00"':''}>
+    <div class="pch"><i class="dot" style="--c:#B25E00">${ic('goal')}</i><span class="pcn"><b>${cur?'תקופה נוכחית':'תקופה קודמת'} · ${gDate(g.from)}${g.until?' – '+gDate(g.until):''}</b><small style="direction:rtl;text-align:start">${GSTAGE[g.stage]||''}${its.length?' · '+done+'/'+its.length+' הושגו':''}</small></span></div>
+    ${g.now?`<div class="dl"><span>איפה היום</span><span style="white-space:pre-wrap;text-align:start">${esc(g.now)}</span></div>`:''}
+    ${g.target?`<div class="dl"><span>לאן בעוד 12 חודשים</span><span style="white-space:pre-wrap;text-align:start">${esc(g.target)}</span></div>`:''}
+    ${g.gaps?`<div class="dl"><span>פערים מרכזיים</span><span style="white-space:pre-wrap;text-align:start">${esc(g.gaps)}</span></div>`:''}
+    ${its.length<2||its.length>4?`<p class="gwarn">${ic('alert')} מומלץ 2–4 מטרות לתקופה (יש ${its.length}).</p>`:''}
+    ${its.map(it=>goalCard(g,it,cur&&isMgr())).join('')}
+    ${isMgr()?`<div class="chips2" style="margin-top:10px">${cur?`<button class="tbtn" data-goedit="${esc(g.id)}">עריכה</button>`:''}<button class="tbtn red" data-godel="${esc(g.id)}">${ui.goDel===g.id?'למחוק את התקופה?':'מחיקה'}</button></div>`:''}</div>`}
+// short list for the player sheet
+function goalsMini(p){const g=goalCur(p);if(!g||!(g.items||[]).length)return'';
+  return `<h3 class="sh-h">מטרות · ${GSTAGE[g.stage]||''}</h3><div class="group">${g.items.map(it=>{const st=GSTAT[it.status||'open']||GSTAT.open;return `<div class="dl"><span><span class="gdom" style="--c:${GDCOL[it.domain]||'var(--cb)'}">${esc(it.domain||'')}</span>${esc(it.text)}</span><span style="color:${st[1]};font-weight:700">${st[0]}</span></div>`}).join('')}</div>`}
+function renderGoals(){
+  if(!canGoals()){ui.tab='home';return render()}
+  const groups=[['קטנים',SMALL],['גדולים',BIG]],all=GROUPS.a.p,t=todayStr();
+  const inp='width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:48px';
+  if(ui.goEdit&&isMgr()){
+    const p=ui.goP,src=ui.goEdit==='new'?(ui.goCopy?goalCur(p):null):GOALS.find(x=>x.id===ui.goEdit),stage=src?.stage||'zt';
+    const keep=ui.goEdit==='new'?(src?.items||[]).filter(x=>(x.status||'open')!=='done'):(src?.items||[]);
+    const from=ui.goEdit==='new'?t:(src?.from||t),until=ui.goEdit==='new'?ymd(addDays(new Date(),91)):(src?.until||'');
+    const opts=(st,v)=>GDOM[st].concat(v&&!GDOM[st].includes(v)?[v]:[]).map(d=>`<option${d===v?' selected':''}>${esc(d)}</option>`).join('');
+    const blk=k=>{const it=keep[k]||{};return `<fieldset class="gof" data-k="${k}" data-id="${esc(it.id||'')}" style="border:0;border-top:.5px solid var(--line);padding:12px 0 0;margin:12px 0 0">
+      <h3 style="margin:0 0 6px">מטרה ${k+1}${k>=2?' (לא חובה)':''}</h3>
+      <label>תחום</label><select name="domain" class="godom" style="${inp}">${opts(stage,it.domain)}</select>
+      <label>המטרה</label><textarea name="text" style="min-height:70px" placeholder="מטרה ברורה שאפשר לבדוק">${esc(it.text||'')}</textarea>
+      <label>מדד (איך נמדוד)</label><input name="measure" value="${esc(it.measure||'')}" maxlength="200" style="${inp}">
+      <label>הפער</label><input name="gap" value="${esc(it.gap||'')}" maxlength="200" style="${inp}">
+      <label>מה נדרש מהמעטפת (מאמן, כושר, פיזיו, פסיכולוגיה)</label><textarea name="support" style="min-height:60px">${esc(it.support||'')}</textarea>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><label>אחראי/ת</label><input name="owner" value="${esc(it.owner||'')}" maxlength="40" style="${inp}"></div><div><label>בדיקה חוזרת</label><input name="check" type="date" value="${esc(it.check||until)}" style="${inp}"></div></div>
+      <input type="hidden" name="status" value="${esc(it.status||'open')}"><input type="hidden" name="note" value="${esc(it.note||'')}"></fieldset>`};
+    $('view').innerHTML=`<form class="panel roster" id="gof"><h3>${ui.goEdit==='new'?'תקופה חדשה':'עריכת מטרות'} · ${esc(p)}</h3>
+      <label for="go-stage">שלב התפתחות</label><select id="go-stage" style="${inp}">${Object.entries(GSTAGE).map(([k,v])=>`<option value="${k}"${k===stage?' selected':''}>${v}</option>`).join('')}</select>
+      <p class="why" id="go-stageh">${GSTAGEH[stage]}</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><label for="go-from">מתחילת</label><input id="go-from" type="date" value="${esc(from)}" style="${inp}"></div><div><label for="go-until">עד</label><input id="go-until" type="date" value="${esc(until)}" style="${inp}"></div></div>
+      <label for="go-now">איפה השחקן היום</label><textarea id="go-now" style="min-height:60px">${esc(src?.now||'')}</textarea>
+      <label for="go-target">לאן רוצים שיגיע בעוד 12 חודשים</label><textarea id="go-target" style="min-height:60px">${esc(src?.target||'')}</textarea>
+      <label for="go-gaps">2–3 הפערים המרכזיים</label><textarea id="go-gaps" style="min-height:60px">${esc(src?.gaps||'')}</textarea>
+      ${[0,1,2,3].map(blk).join('')}
+      <button class="pill blue" type="submit" style="margin-top:14px">${ic('check')}שמירה</button><button type="button" class="linkbtn" data-gocancel="1" style="margin-top:6px">ביטול</button><p class="why" id="goerr" role="alert"></p></form>`;
+    return;
+  }
+  if(ui.goP&&all.includes(ui.goP)){
+    const p=ui.goP,list=goalsOf(p),i=all.indexOf(p),prev=all[(i-1+all.length)%all.length],next=all[(i+1)%all.length];
+    $('view').innerHTML=`<div class="pnav"><button class="tbtn" data-gop="${esc(prev)}">‹ ${esc(prev)}</button><span>${i+1} מתוך ${all.length}</span><button class="tbtn" data-gop="${esc(next)}">${esc(next)} ›</button></div>
+      <h2 class="sec-t" style="margin-top:4px">${esc(p)}</h2>
+      ${isMgr()?`<div class="duo"><button class="pill green" data-gonew="${list.length?'copy':'blank'}">${ic('plus')}${list.length?'תקופה חדשה (מהנוכחית)':'הצבת מטרות'}</button><button class="pill blue" data-gop="">${ic('users')}כל השחקנים</button></div>`:`<button class="pill blue" data-gop="" style="width:100%;margin-bottom:14px">${ic('users')}כל השחקנים</button>`}
+      ${list.length?list.map((g,k)=>goalPeriodHtml(g,k===0)).join(''):`<div class="panel empty">${ic('goal','xl')}<p>עוד לא הוצבו מטרות ל${esc(p)}</p></div>`}`;
+    return;
+  }
+  const due=goalsDue();
+  const prow=p=>{const g=goalCur(p),its=g?.items||[],done=its.filter(x=>x.status==='done').length,nx=its.filter(x=>(x.status||'open')==='open'&&x.check).map(x=>x.check).sort()[0];
+    return `<button class="lrow" data-gop="${esc(p)}"><i class="dot" style="--c:${its.length?'#B25E00':'var(--mute)'}">${ic('goal')}</i><span><b>${esc(p)}</b><small>${its.length?`${GSTAGE[g.stage]||''} · ${its.length} מטרות · ${done} הושגו${nx?' · בדיקה '+gDate(nx):''}`:'אין מטרות עדיין'}</small></span>${ic('fwd','chev')}</button>`};
+  $('view').innerHTML=`<p class="dateline">2–4 מטרות מרכזיות לכל שחקן לתקופת עבודה. לכל מטרה: מדד, אחראי ומועד בדיקה חוזרת.</p>
+    ${!goalReady?'<p class="why">טוען…</p>':''}
+    ${due.length?`<div class="panel"><h3>לבדיקה השבוע · ${due.length}</h3>${due.map(d=>`<button class="lrow" data-gop="${esc(d.p)}"><span><b>${esc(d.p)}</b><small>${esc(d.it.text)}</small></span><span style="${d.it.check<t?'color:var(--red);font-weight:700':''}">${gDate(d.it.check)}</span></button>`).join('')}</div>`:''}
+    ${groups.map(([g,ps])=>ps.length?`<h2 class="sec-t">${g}</h2><div class="group">${ps.map(prow).join('')}</div>`:'').join('')}`;
+}
+
 /* ---------- annual calendar: competitions and training camps, abroad or in Israel, per player ---------- */
 const PCOL=['#E4572E','#2E86AB','#E0A100','#8E44AD','#2F9E5B','#D7263D','#13A3A3','#F26CA7','#5C6BC0','#8D6E63','#7CB342','#FF7F11'];
 // each player keeps a fixed colour by their place in the player list
@@ -1120,6 +1213,7 @@ function renderPerm(){
     ${c.admin?'':`<button class="gchip mgr" style="--c:var(--red)" data-injacc="${esc(c.id)}" aria-pressed="${!!c.injuries}">${ic('inj')}רואה פציעות</button>`}
     ${c.admin?'':`<button class="gchip mgr" style="--c:var(--cb)" data-flag="meetings" data-who="${esc(c.id)}" aria-pressed="${!!c.meetings}">${ic('check')}רואה ישיבת מעטפת</button>`}
     ${c.admin?'':`<button class="gchip mgr" style="--c:var(--cg)" data-flag="plans" data-who="${esc(c.id)}" aria-pressed="${!!c.plans}">${ic('list')}רואה תכנון דו שבועי</button>`}
+    ${c.admin?'':`<button class="gchip mgr" style="--c:#B25E00" data-flag="goals" data-who="${esc(c.id)}" aria-pressed="${!!c.goals}">${ic('goal')}רואה מטרות</button>`}
     ${c.admin?'':`<p class="why">אימוני טניס:</p>`}
     ${c.admin?'':`<div class="chips2">${SLOTS.filter(x=>catOf(x.id)!=='f').map(x=>`<button class="gchip" data-cat="${catOf(x.id)}" data-toggle="${esc(c.id)}" data-slot2="${x.id}" aria-pressed="${(c.slots||[]).includes(x.id)}">${ic(catOf(x.id))}${x.n}</button>`).join('')}</div>`}
     ${c.admin?'':`<p class="why">אימוני כושר:</p><div class="chips2">${SLOTS.filter(x=>catOf(x.id)==='f').map(x=>`<button class="gchip" data-cat="f" data-toggle="${esc(c.id)}" data-slot2="${x.id}" aria-pressed="${(c.slots||[]).includes(x.id)}">${ic('f')}${x.n}</button>`).join('')}</div>`}</div>`};
@@ -1142,10 +1236,10 @@ function render(){
   if(gated()){ui.tab='gate';ui.sel=null;closeSheet()}
   else if(ui.tab==='gate')ui.tab='home';
   // coaches skip the dashboard, reports and permissions: they land straight on today's sessions in the weekly board
-  if(!gated()&&!isMgr()&&typeof ui.tab!=='number'&&!(ui.tab==='inj'&&canInj())&&ui.tab!=='cal'&&!(ui.tab==='meet'&&canMeet())&&!(ui.tab==='plan'&&canPlan())){ui.week=ymd(sunday(new Date()));ui.tab=Math.min(new Date().getDay(),5);ui.sel=null}
+  if(!gated()&&!isMgr()&&typeof ui.tab!=='number'&&!(ui.tab==='inj'&&canInj())&&ui.tab!=='cal'&&!(ui.tab==='meet'&&canMeet())&&!(ui.tab==='plan'&&canPlan())&&!(ui.tab==='goals'&&canGoals())){ui.week=ymd(sunday(new Date()));ui.tab=Math.min(new Date().getDay(),5);ui.sel=null}
   const scr=ui.tab+'|'+ui.week+'|'+(ui.sel||'')+'|'+authState+accessState,fresh=scr!==lastScreen;lastScreen=scr;
   renderHead();
-  if(ui.tab==='gate')renderGate();else if(ui.tab==='perm')renderPerm();else if(ui.tab==='inj')renderInj();else if(ui.tab==='cal')renderCal();else if(ui.tab==='meet')renderMeet();else if(ui.tab==='plan')renderPlan();
+  if(ui.tab==='gate')renderGate();else if(ui.tab==='perm')renderPerm();else if(ui.tab==='inj')renderInj();else if(ui.tab==='cal')renderCal();else if(ui.tab==='meet')renderMeet();else if(ui.tab==='plan')renderPlan();else if(ui.tab==='goals')renderGoals();
   else if(ui.tab==='home'){ui.week=ymd(sunday(new Date()));renderHome()}else if(ui.tab==='rep')renderRep();else renderDay(ui.tab);
   if(fresh)enter();
 }
@@ -1160,6 +1254,7 @@ function enter(){
 /* ---------- events ---------- */
 const onTab=e=>{const b=e.target.closest('[data-tab]');if(!b)return;let v=b.dataset.tab;
   if(v==='day'){if(ui.tab==='home')ui.week=ymd(sunday(new Date()));v=Math.min(new Date().getDay(),5)}
+  if(v==='goals'){ui.goP=null;ui.goEdit=null;ui.goDel=null}
   ui.tab=isNaN(+v)?v:+v;ui.sel=null;open={};render();scrollTo({top:0})};
 $('tabs').addEventListener('click',onTab);$('hback').addEventListener('click',e=>{if(ui.sel){ui.sel=null;open={};render();return}onTab(e)});
 const goWeek=w=>{ui.week=w;ui.sel=null;open={};if(ui.tab==='home')ui.tab=0;render()};
@@ -1170,6 +1265,8 @@ const sesByKey=k=>{const[w,d,s]=k.split('_');return JSON.parse(JSON.stringify(se
 
 $('view').addEventListener('change',e=>{
   const t=e.target;
+  if(t.id==='go-stage'){const st=t.value;$('go-stageh').textContent=GSTAGEH[st]||'';
+    document.querySelectorAll('#gof select.godom').forEach(s=>{const v=s.value;s.innerHTML=GDOM[st].concat(v&&!GDOM[st].includes(v)?[v]:[]).map(d=>`<option${d===v?' selected':''}>${esc(d)}</option>`).join('')});return}
   if(t.matches('input.coachin')){const ses=sesByKey(t.dataset.k),v=t.value.trim().replace(/\s+/g,' ').slice(0,40);if(v!==(ses.coach||'')){if(v)ses.coach=v;else delete ses.coach;pending=false;save(ses)}return}
   if(!t.matches('select.st'))return;
   const ses=sesByKey(t.dataset.k);
@@ -1187,7 +1284,7 @@ $('view').addEventListener('click',e=>{
   if(ds.perm){ui.tab='perm';ui.del=null;render();scrollTo({top:0});return}
   if(ds.toggle){const c=cfg.list.find(x=>x.id===ds.toggle);if(!c)return;const st=new Set(c.slots||[]);st.has(ds.slot2)?st.delete(ds.slot2):st.add(ds.slot2);
     accessWrite(()=>db.doc('access/'+c.id).update({slots:SLOTS.map(x=>x.id).filter(x=>st.has(x))}));return}
-  if(ds.flag){const c=cfg.list.find(x=>x.id===ds.who);if(!c||!['meetings','plans'].includes(ds.flag))return;accessWrite(()=>db.doc('access/'+c.id).update({[ds.flag]:!c[ds.flag]}));return}
+  if(ds.flag){const c=cfg.list.find(x=>x.id===ds.who);if(!c||!['meetings','plans','goals'].includes(ds.flag))return;accessWrite(()=>db.doc('access/'+c.id).update({[ds.flag]:!c[ds.flag]}));return}
   if(ds.mtnew){if(!isMgr())return;ui.mtEdit='new';render();$('mt-date')?.focus();return}
   if(ds.mtcancel){ui.mtEdit=null;render();return}
   if(ds.mtdel){if(!isMgr())return;if(ui.mtDel!==ds.mtdel){ui.mtDel=ds.mtdel;render();return}ui.mtDel=null;db.doc('meetings/'+ds.mtdel).delete().then(()=>setStatus('✓ הפגישה נמחקה')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
@@ -1196,6 +1293,13 @@ $('view').addEventListener('click',e=>{
     db.doc('meetings/'+mid).update({tasks,ts:Date.now()}).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return}
   if(ds.taskdel){if(!isMgr())return;const[mid,tid]=ds.taskdel.split('|'),m=MEET.find(x=>x.id===mid);if(!m)return;
     db.doc('meetings/'+mid).update({tasks:(m.tasks||[]).filter(t=>t.id!==tid),ts:Date.now()}).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
+  if(ds.gop!==undefined){ui.goP=ds.gop||null;ui.goEdit=null;ui.goDel=null;render();scrollTo({top:0});return}
+  if(ds.gonew){if(!isMgr())return;ui.goEdit='new';ui.goCopy=ds.gonew==='copy';render();scrollTo({top:0});return}
+  if(ds.goedit){if(!isMgr())return;ui.goEdit=ds.goedit;ui.goCopy=false;render();scrollTo({top:0});return}
+  if(ds.gocancel){ui.goEdit=null;render();return}
+  if(ds.godel){if(!isMgr())return;if(ui.goDel!==ds.godel){ui.goDel=ds.godel;render();return}ui.goDel=null;db.doc('goals/'+ds.godel).delete().then(()=>setStatus('✓ התקופה נמחקה')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
+  if(ds.gstat){if(!isMgr())return;const[gid,iid,st]=ds.gstat.split('|'),g=GOALS.find(x=>x.id===gid);if(!g||!GSTAT[st])return;
+    db.doc('goals/'+gid).update({items:(g.items||[]).map(x=>x.id===iid?{...x,status:st,statusOn:todayStr()}:x),ts:Date.now()}).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return}
   if(ds.plmode){ui.plMode=ds.plmode;render();return}
   if(ds.plp!==undefined){ui.plP=ds.plp;ui.plMode='player';render();return}
   if(ds.plnew){if(!isMgr())return;ui.plEdit='new';ui.plCopy=ds.plnew==='copy';render();return}
@@ -1268,6 +1372,19 @@ $('view').addEventListener('submit',async e=>{
   if(f.classList.contains('taskf')){const mid=f.dataset.m,m=MEET.find(x=>x.id===mid),v=(f.elements.t?.value||'').trim().slice(0,200);if(!m||!v)return;
     pending=false;
     try{await db.doc('meetings/'+mid).update({tasks:[...(m.tasks||[]),{id:'t'+Date.now().toString(36),text:v,done:false,doneOn:'',doneBy:''}],ts:Date.now()})}catch(err){setStatus('השמירה נכשלה ('+errText(err)+')',true)}
+    return}
+  if(f.id==='gof'){if(!isMgr())return;
+    const p=ui.goP,stage=$('go-stage').value,from=$('go-from').value,until=$('go-until').value;
+    if(!GROUPS.a.p.includes(p)||!GSTAGE[stage]){$('goerr').textContent='שחקן או שלב לא תקינים.';return}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(from)){$('goerr').textContent='צריך תאריך התחלה.';return}
+    if(until&&until<from){$('goerr').textContent='תאריך הסיום לפני ההתחלה.';return}
+    const items=[];f.querySelectorAll('fieldset.gof').forEach((fs,k)=>{const g=n=>(fs.querySelector(`[name=${n}]`)?.value||'').trim();const text=g('text').slice(0,400);if(!text)return;
+      items.push({id:fs.dataset.id||('g'+Date.now().toString(36)+k),domain:g('domain').slice(0,30),text,measure:g('measure').slice(0,200),gap:g('gap').slice(0,200),support:g('support').slice(0,600),owner:g('owner').slice(0,40),check:/^\d{4}-\d{2}-\d{2}$/.test(g('check'))?g('check'):'',status:GSTAT[g('status')]?g('status'):'open',note:g('note').slice(0,300)})});
+    if(!items.length){$('goerr').textContent='צריך לפחות מטרה אחת.';return}
+    const data={player:p,stage,from,until,now:$('go-now').value.trim().slice(0,800),target:$('go-target').value.trim().slice(0,800),gaps:$('go-gaps').value.trim().slice(0,800),items,ts:Date.now()};
+    pending=false;document.activeElement?.blur();
+    try{if(ui.goEdit&&ui.goEdit!=='new')await db.doc('goals/'+ui.goEdit).set(data);else await db.collection('goals').add(data);
+      ui.goEdit=null;setStatus('✓ המטרות נשמרו');render();scrollTo({top:0})}catch(err){$('goerr').textContent='השמירה נכשלה ('+errText(err)+')'}
     return}
   if(f.id==='plf'){
     const date=$('pl-date').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){$('plerr').textContent='צריך תאריך.';return}
