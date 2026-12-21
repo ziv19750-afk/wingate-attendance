@@ -400,15 +400,19 @@ const FIREBASE_CONFIG={
 };
 
 /* the player list lives only in Firestore (config/roster), behind the security rules */
-let BIG=[],SMALL=[],COACH_DEF={};
+let BIG=[],SMALL=[],COACH_DEF={},NO_FIT=[];
 const GROUPS={b:{n:'גדולים',p:[]},s:{n:'קטנים',p:[]},a:{n:'גדולים + קטנים',p:[]}};
 function setRoster(r){
   const clean=a=>[...new Set((Array.isArray(a)?a:[]).map(x=>String(x).trim().replace(/\s+/g,' ')).filter(Boolean))];
   BIG=clean(r?.big);SMALL=clean(r?.small).filter(x=>!BIG.includes(x));
   GROUPS.b.p=BIG;GROUPS.s.p=SMALL;GROUPS.a.p=[...BIG,...SMALL];
   COACH_DEF=r&&r.coaches&&typeof r.coaches==='object'?{...r.coaches}:{};
+  NO_FIT=Array.isArray(r?.noFitness)?r.noFitness.map(x=>String(x).trim()).filter(Boolean):[];
 }
 // regular coach for a weekday (0-5) and slot, set by a manager on the permissions screen
+// the regular players of one session: its group, minus players exempt from fitness when it is a fitness session
+function slotPlayers(slot){const p=GROUPS[slot.g].p;return FITNESS_IDS.includes(slot.id)&&NO_FIT.length?p.filter(x=>!NO_FIT.includes(x)):p}
+const FITNESS_IDS=['fs','fb','ha','hb'];
 const defCoach=(d,slot)=>String(COACH_DEF[d+'_'+slot]||'').trim();
 const MB={id:'mb',n:'בוקר גדולים',g:'b'},MS={id:'ms',n:'בוקר קטנים',g:'s'},EV={id:'ev',n:'ערב',g:'a'},NS={id:'ns',n:'צהריים קטנים',g:'s'},EB={id:'eb',n:'ערב גדולים',g:'b'};
 // fitness and strength sessions (the fitness coach's column); group 'a' = everyone when the schedule names no group
@@ -446,7 +450,7 @@ const getS=(d,s)=>getW(ui.week,d,s);
 const isReg=n=>GROUPS.a.p.includes(n);
 
 function countOf(ses,slot){
-  return GROUPS[slot.g].p.filter(p=>!ses.absent[p]).length+ses.ext.filter(e=>e.st!=='out').length;
+  return slotPlayers(slot).filter(p=>!ses.absent[p]).length+ses.ext.filter(e=>e.st!=='out').length;
 }
 
 /* ---------- history: every past, held session from the first week anyone saved ---------- */
@@ -462,8 +466,8 @@ const vis=id=>!allowed||allowed.has(id);
 const isMgr=()=>me?.admin===true;
 // the injuries list is medical information: only managers and people given injuries access may see it
 const canInj=()=>isMgr()||me?.injuries===true;
-let INJ=[],injReady=false;
-const visPlayers=()=>!allowed?GROUPS.a.p:[...new Set(SCHED.flat().filter(x=>allowed.has(x.id)).flatMap(x=>GROUPS[x.g].p))];
+let INJ=[],injReady=false,EVENTS=[],evReady=false;
+const visPlayers=()=>!allowed?GROUPS.a.p:[...new Set(SCHED.flat().filter(x=>allowed.has(x.id)).flatMap(x=>slotPlayers(x)))];
 const gated=()=>authState!=='in'||accessState!=='ok'||!me;
 // recompute what this viewer may see; called when the access document changes
 function applyRole(){
@@ -483,7 +487,7 @@ function history(fromDate){
 // one player's sessions in their own group, in time order
 function playerLog(p,hist){
   const log=[];
-  hist.forEach(h=>{if(h.ses.cancelled||!GROUPS[h.slot.g].p.includes(p))return;
+  hist.forEach(h=>{if(h.ses.cancelled||!slotPlayers(h.slot).includes(p))return;
     log.push({date:h.date,id:h.ses.id,in:!h.ses.absent[p],why:h.ses.absent[p]||''})});
   return log;
 }
@@ -507,7 +511,7 @@ function recap(d,slot){
   const prev=hist.slice(0,idx).filter(h=>h.slot.id===slot.id&&!h.ses.cancelled).slice(-8);
   const avg=prev.length?(prev.reduce((a,h)=>a+countOf(h.ses,slot),0)/prev.length).toFixed(1):null;
   const back=[],second=[];
-  GROUPS[slot.g].p.forEach(p=>{
+  slotPlayers(slot).forEach(p=>{
     const log=playerLog(p,hist.slice(0,idx+1));if(log.length<2)return;
     const [b,a]=log.slice(-2);
     if(a.in&&!b.in)back.push(p);
@@ -535,10 +539,11 @@ let subKey='';
 function resubscribe(){
   const key=!me?'':me.admin===true?'admin':'coach:'+[...(me.slots||[])].sort().join(',')+(me.injuries===true?'|inj':'');
   if(key===subKey)return;subKey=key;
-  ['sessions','roster','access','injuries'].forEach(stop);sessions={};cfg={list:[]};cfgReady=false;rosterReady=false;setRoster(null);INJ=[];injReady=false;
+  ['sessions','roster','access','injuries','events'].forEach(stop);EVENTS=[];evReady=false;sessions={};cfg={list:[]};cfgReady=false;rosterReady=false;setRoster(null);INJ=[];injReady=false;
   if(!me)return;
   subscribeRoster();
   if(canInj())subscribeInj();
+  subscribeEvents();
   if(me.admin===true){subscribe(db.collection('sessions'));subscribeCfg()}
   else if((me.slots||[]).length)subscribe(db.collection('sessions').where('slot','in',[...me.slots].slice(0,30)));
   else setStatus('עוד לא שויכו לך קבוצות. פנו לזיו.',true);
@@ -558,6 +563,10 @@ function subscribe(q){
 function subscribeRoster(){
   unsub.roster=db.doc('config/roster').onSnapshot(snap=>{setRoster(snap.exists?snap.data():null);rosterReady=true;safeRender()},
     err=>setStatus('לא הצלחתי לטעון את רשימת השחקנים ('+errText(err)+')',true));
+}
+function subscribeEvents(){
+  unsub.events=db.collection('events').onSnapshot(snap=>{EVENTS=snap.docs.map(d=>({id:d.id,...d.data()}));evReady=true;safeRender()},
+    err=>setStatus('לא הצלחתי לטעון את לוח התחרויות ('+errText(err)+')',true));
 }
 function subscribeInj(){
   unsub.injuries=db.collection('injuries').onSnapshot(snap=>{INJ=snap.docs.map(d=>({id:d.id,...d.data()}));injReady=true;safeRender()},
@@ -601,14 +610,14 @@ search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',ban:'M4.9 4.9l14.2
 f:'M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11',
 inj:'M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z'};
 const ic=(k,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
-const TITLES={home:'דשבורד',rep:'דוחות',perm:'הרשאות מאמנים',gate:'נוכחות באימונים',inj:'פציעות'};
+const TITLES={home:'דשבורד',rep:'דוחות',perm:'הרשאות מאמנים',gate:'נוכחות באימונים',inj:'פציעות',cal:'לוח תחרויות'};
 function renderHead(){
   const s=parse(ui.week),e=addDays(s,5),t=todayStr();
   const isDay=typeof ui.tab==='number';
   $('wlabel').textContent=dm(s)+' – '+dm(e)+'.'+e.getFullYear();
   $('ttl').textContent=isDay?'לוח אימונים':TITLES[ui.tab];
   document.body.classList.toggle('is-home',ui.tab==='home');
-  $('weekctl').hidden=!isDay;$('hback').hidden=ui.tab==='home'||ui.tab==='gate'||(!isMgr()&&!ui.sel&&ui.tab!=='inj');
+  $('weekctl').hidden=!isDay;$('hback').hidden=ui.tab==='home'||ui.tab==='gate'||(!isMgr()&&!ui.sel&&ui.tab!=='inj'&&ui.tab!=='cal');
   document.querySelector('.eyebrow').textContent=me?.name?'שלום '+me.name+' · אקדמיה לטניס שולחן':'אקדמיה לטניס שולחן · וינגייט';$('hback').setAttribute('aria-label',ui.sel?'חזרה לאימוני היום':'חזרה לדשבורד');
   $('status').hidden=ui.tab==='gate';
   $('tabs').hidden=!isDay;
@@ -620,12 +629,12 @@ function card(d,slot){
   const over=n>MAX,par=n%2===0,past=ymd(addDays(parse(ui.week),d))<=todayStr();
   const rc=past?recap(d,slot):null;
   const opts=v=>`<option value=""${!v?' selected':''}>מגיע</option>`+REASONS.map(r=>`<option${v===r?' selected':''}>${r}</option>`).join('');
-  const regs=g.p.map(p=>{const v=ses.absent[p]||'',sec=rc&&rc.second.includes(p);
+  const regs=slotPlayers(slot).map(p=>{const v=ses.absent[p]||'',sec=rc&&rc.second.includes(p);
     const inj=injuredOn(p,ymd(addDays(parse(ui.week),d)));
     return `<li class="p${v?' out':''}"><span class="nm">${esc(p)}${inj?'<span class="tag no">פצוע/ה</span>':''}${sec?'<span class="tag no">פעם שנייה ברצף</span>':''}</span><span class="pick"><select class="st" data-k="${key}" data-reg="${esc(p)}" aria-label="סטטוס ${esc(p)}">${opts(v)}</select>${ic('down')}</span></li>`}).join('');
   const exts=ses.ext.map((e,i)=>`<li class="p${e.st==='out'?' out':''}"><span class="nm">${esc(e.n)}${isReg(e.n)?'<span class="tag">קבוע · תוספת</span>':''}</span><span class="row"><span class="pick"><select class="st" data-k="${key}" data-ext="${i}" aria-label="סטטוס ${esc(e.n)}"><option value="in"${e.st!=='out'?' selected':''}>מגיע</option><option value="out"${e.st==='out'?' selected':''}>לא הגיע</option></select>${ic('down')}</span><button class="rm" data-k="${key}" data-rm="${i}" aria-label="הסרת ${esc(e.n)}">${ic('x')}</button></span></li>`).join('');
   const addOpen=open[key]==='add',canOpen=open[key]==='cancel';
-  const sugg=[...new Set([...GROUPS.a.p.filter(p=>!g.p.includes(p)),...allExtNames()])].filter(x=>!ses.ext.some(e=>e.n===x));
+  const sugg=[...new Set([...GROUPS.a.p.filter(p=>!slotPlayers(slot).includes(p)),...allExtNames()])].filter(x=>!ses.ext.some(e=>e.n===x));
   const exIn=ses.ext.filter(e=>e.st!=='out').length;
   return `<article class="card${ses.cancelled?' cancel':''}">
     ${ses.cancelled?`<div class="banner">האימון בוטל${ses.cancelNote?' · '+esc(ses.cancelNote):''}</div>`:''}
@@ -673,7 +682,7 @@ function tilesFor(w,d){
 function renderDay(d){
   const slot=ui.sel&&SCHED[d].find(s=>vis(s.id)&&sid(ui.week,d,s.id)===ui.sel);
   if(slot){$('view').innerHTML=`<div class="one">${card(d,slot)}</div>`;return}
-  $('view').innerHTML=(!isMgr()&&canInj()?`<button class="big wide" data-tab="inj" style="margin:0 0 14px"><span>פציעות</span><i class="badge${injActive().length?'':' ok'}">${injActive().length||ic('check')}</i></button>`:'')+`<div class="tiles">${tilesFor(ui.week,d)}</div>`+(isMgr()?'':`<button class="linkbtn" data-signout="1">יציאה${myEmail?' · '+esc(myEmail):''}</button>`);
+  $('view').innerHTML=(!isMgr()?`<button class="big wide" data-tab="cal" style="margin:0 0 10px"><span>לוח תחרויות</span><i class="badge blue">${calUpcoming().length||ic('cal')}</i></button>`:'')+(!isMgr()&&canInj()?`<button class="big wide" data-tab="inj" style="margin:0 0 14px"><span>פציעות</span><i class="badge${injActive().length?'':' ok'}">${injActive().length||ic('check')}</i></button>`:'')+`<div class="tiles">${tilesFor(ui.week,d)}</div>`+(isMgr()?'':`<button class="linkbtn" data-signout="1">יציאה${myEmail?' · '+esc(myEmail):''}</button>`);
 }
 // sessions of the current month that already happened (today's only once touched)
 function monthHist(){const t=new Date();return history(ymd(new Date(t.getFullYear(),t.getMonth(),1)))}
@@ -686,12 +695,12 @@ function forYou(){
 }
 function renderHome(){
   const now=new Date(),dd=now.getDay(),w=ymd(sunday(now)),mh=monthHist().filter(h=>!h.ses.cancelled);
-  let had=0,att=0;mh.forEach(h=>GROUPS[h.slot.g].p.forEach(p=>{had++;if(!h.ses.absent[p])att++}));
+  let had=0,att=0;mh.forEach(h=>slotPlayers(h.slot).forEach(p=>{had++;if(!h.ses.absent[p])att++}));
   const mp=had?Math.round(att/had*100):0;
   const mySlots=SLOTS.filter(x=>vis(x.id)),today=dd<6?SCHED[dd].filter(x=>vis(x.id)&&!getW(w,dd,x).cancelled):[],filled=today.filter(x=>sessions[sid(w,dd,x.id)]).length;
   const fy=forYou(),badge=fy.al.length+fy.un.length;
   const R1=52,R2=38,C1=2*Math.PI*R1,C2=2*Math.PI*R2,f2=today.length?filled/today.length:0;
-  const slotPct=id=>{let a=0,b=0;mh.filter(h=>h.slot.id===id).forEach(h=>GROUPS[h.slot.g].p.forEach(p=>{b++;if(!h.ses.absent[p])a++}));return b?Math.round(a/b*100):null};
+  const slotPct=id=>{let a=0,b=0;mh.filter(h=>h.slot.id===id).forEach(h=>slotPlayers(h.slot).forEach(p=>{b++;if(!h.ses.absent[p])a++}));return b?Math.round(a/b*100):null};
   const coachOf=id=>{const dd2=SCHED.findIndex(sl=>sl.some(x=>x.id===id));const dc=SCHED.map((sl,i)=>sl.some(x=>x.id===id)?defCoach(i,id):'').filter(Boolean);if(dc.length)return [...new Set(dc)].join(' / ');let c='';Object.values(sessions).forEach(x=>{if(x.slot===id&&x.coach&&(!c||x.id>c.id))c=x});return c?.coach||''};
   $('view').innerHTML=`
   <div class="duo">
@@ -716,11 +725,12 @@ function renderHome(){
     <button class="pill green" data-mark="1">${ic('check')}סימון נוכחות</button>
     <button class="pill blue" data-tab="day">${ic('cal')}לוח השבוע</button>
   </div>
+  <button class="big wide" data-tab="cal"><span>לוח תחרויות</span><i class="badge blue">${calUpcoming().length||ic('cal')}</i></button>
   ${canInj()?`<button class="big wide" data-tab="inj"><span>פציעות</span><i class="badge${injActive().length?'':' ok'}">${injActive().length||ic('check')}</i></button>`:''}
   ${isMgr()?`<button class="big wide" data-perm="1"><span>הרשאות מאמנים</span><i class="badge blue">${cfg.list.length}</i></button>`:''}
   <h2 class="sec-t">${allowed?'הקבוצות שלי':'קבוצות'}</h2>
   <div class="glist">${mySlots.map((x,k)=>{const v=slotPct(x.id),c=coachOf(x.id);return `<button class="gcard" data-slot="${x.id}" data-cat="${catOf(x.id)}">
-    ${ic('fwd','chev')}<span class="gt"><b>${x.n}</b><small>${c?esc(c)+' · ':''}${slotDays(x.id)} · ${GROUPS[x.g].p.length} שחקנים</small></span>
+    ${ic('fwd','chev')}<span class="gt"><b>${x.n}</b><small>${c?esc(c)+' · ':''}${slotDays(x.id)} · ${slotPlayers(x).length} שחקנים</small></span>
     <span class="gp ${v!=null&&v<70?'lo':''}"><b>${v==null?'–':v+'%'}</b><small>נוכחות החודש</small></span></button>`}).join('')}</div>
   <button class="linkbtn" data-signout="1">יציאה${myEmail?' · '+esc(myEmail):''}</button>`;
 }
@@ -769,12 +779,12 @@ function repStats(){
   hist.forEach(h=>{if(h.ses.cancelled){canc++;return}held++;heads+=countOf(h.ses,h.slot);Object.values(h.ses.absent).forEach(r=>reasons[r]=(reasons[r]||0)+1)});
   const rows=visPlayers().map(p=>{
     const log=playerLog(p,hist),miss={};log.forEach(x=>{if(!x.in)miss[x.why]=(miss[x.why]||0)+1});
-    let extra=0;hist.forEach(h=>{if(!h.ses.cancelled&&!GROUPS[h.slot.g].p.includes(p)&&h.ses.ext.some(e=>e.n===p&&e.st!=='out'))extra++});
+    let extra=0;hist.forEach(h=>{if(!h.ses.cancelled&&!slotPlayers(h.slot).includes(p)&&h.ses.ext.some(e=>e.n===p&&e.st!=='out'))extra++});
     return{p,big:BIG.includes(p),had:log.length,att:log.filter(x=>x.in).length,miss,extra,strip:log.slice(-8)};
   }).sort((a,b)=>(a.had?a.att/a.had:2)-(b.had?b.att/b.had:2));
   // weekly % of regulars present, last 8 weeks
   const weeks=Array.from({length:8},(_,i)=>{const w=ymd(addDays(sunday(new Date()),-7*(7-i)));let had=0,att=0;
-    history(w).filter(h=>h.w===w&&!h.ses.cancelled).forEach(h=>GROUPS[h.slot.g].p.forEach(p=>{had++;if(!h.ses.absent[p])att++}));
+    history(w).filter(h=>h.w===w&&!h.ses.cancelled).forEach(h=>slotPlayers(h.slot).forEach(p=>{had++;if(!h.ses.absent[p])att++}));
     return{w,pct:had?Math.round(att/had*100):null}});
   return{from,held,canc,heads,reasons,rows,weeks,hist};
 }
@@ -787,7 +797,7 @@ function patterns(hist){
   const day=DAYN.map(n=>({n,had:0,att:0}));
   hist.forEach(h=>{const c=cat[catOf(h.slot.id)];if(h.ses.cancelled){c.canc++;return}
     c.held++;c.heads+=countOf(h.ses,h.slot);c.ext+=h.ses.ext.filter(e=>e.st!=='out'&&!isReg(e.n)).length;
-    GROUPS[h.slot.g].p.forEach(p=>{const r=c.pl[p]||(c.pl[p]={had:0,att:0}),why=h.ses.absent[p];
+    slotPlayers(h.slot).forEach(p=>{const r=c.pl[p]||(c.pl[p]={had:0,att:0}),why=h.ses.absent[p];
       r.had++;c.had++;day[h.d].had++;if(why)c.why[why]=(c.why[why]||0)+1;else{r.att++;c.att++;day[h.d].att++}})});
   const cs=CATS.map(c=>cat[c.id]).filter(c=>c.held),out=[];
   if(cs.length>1){const s=[...cs].sort((a,b)=>pc(b.att,b.had)-pc(a.att,a.had)),hi=s[0],lo=s[s.length-1];
@@ -812,7 +822,7 @@ function patternsHtml(hist){
 function coachHtml(hist){
   const by={};
   hist.forEach(h=>{if(h.ses.cancelled||!h.ses.coach)return;const r=by[h.ses.coach]||(by[h.ses.coach]={n:0,heads:0,had:0,att:0,cats:{}});
-    r.n++;r.heads+=countOf(h.ses,h.slot);r.cats[catOf(h.slot.id)]=1;GROUPS[h.slot.g].p.forEach(p=>{r.had++;if(!h.ses.absent[p])r.att++})});
+    r.n++;r.heads+=countOf(h.ses,h.slot);r.cats[catOf(h.slot.id)]=1;slotPlayers(h.slot).forEach(p=>{r.had++;if(!h.ses.absent[p])r.att++})});
   const rows=Object.entries(by).sort((a,b)=>b[1].n-a[1].n);if(!rows.length)return'';
   return `<div class="panel"><h3>לפי מאמנים</h3>${rows.map(([c,r])=>`<div class="dl"><span><b>${esc(c)}</b> · ${CATS.filter(x=>r.cats[x.id]).map(x=>x.n).join(', ')}</span><span>${r.n} אימונים · ממוצע ${(r.heads/r.n).toFixed(1)} · ${pc(r.att,r.had)}%</span></div>`).join('')}</div>`;
 }
@@ -860,6 +870,60 @@ async function signIn(){
   const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
   try{await auth.signInWithRedirect(p)}
   catch(e){authState='out';gateErr=friendlyAuthError(e)||'הכניסה נכשלה. נסו שוב.';render()}
+}
+
+/* ---------- annual calendar: competitions and training camps, abroad or in Israel, per player ---------- */
+const PCOL=['#E4572E','#2E86AB','#E0A100','#8E44AD','#2F9E5B','#D7263D','#13A3A3','#F26CA7','#5C6BC0','#8D6E63','#7CB342','#FF7F11'];
+// each player keeps a fixed colour by their place in the player list
+const pColor=p=>{const i=GROUPS.a.p.indexOf(p);return i<0?'#888':PCOL[i%PCOL.length]};
+const EVK={comp:'תחרות',camp:'מחנה אימונים'},EVW={abroad:'בחו״ל',home:'בארץ'};
+function calUpcoming(){const t=todayStr();return EVENTS.filter(e=>(e.until||e.from)>=t)}
+function evDays(e){return Math.round((parse(e.until||e.from)-parse(e.from))/864e5)+1}
+function renderCal(){
+  const t=new Date(),start=new Date(t.getFullYear(),t.getMonth(),1),end=new Date(t.getFullYear(),t.getMonth()+12,1),span=(end-start)/864e5;
+  const s0=ymd(start),e0=ymd(addDays(end,-1));
+  const players=GROUPS.a.p.filter(p=>!ui.calP||p===ui.calP);
+  const evs=EVENTS.filter(e=>(e.until||e.from)>=s0&&e.from<=e0&&(!ui.calP||(e.players||[]).includes(ui.calP))).sort((a,b)=>a.from.localeCompare(b.from));
+  const pos=d=>Math.max(0,Math.min(100,(parse(d)-start)/864e5/span*100));
+  const months=Array.from({length:12},(_,i)=>new Date(t.getFullYear(),t.getMonth()+i,1));
+  const MN=['ינו׳','פבר׳','מרץ','אפר׳','מאי','יוני','יולי','אוג׳','ספט׳','אוק׳','נוב׳','דצמ׳'];
+  const bar=(e,p)=>{const a=pos(e.from),b=pos(ymd(addDays(parse(e.until||e.from),1))),c=pColor(p);
+    return `<i title="${esc(e.title+' · '+fmtD(e.from)+'–'+fmtD(e.until||e.from))}" style="position:absolute;top:4px;bottom:4px;inset-inline-start:${a.toFixed(2)}%;width:${Math.max(.8,b-a).toFixed(2)}%;border-radius:5px;${e.where==='abroad'?`background:${c}`:`background:repeating-linear-gradient(135deg,${c} 0 4px,${c}55 4px 8px);box-shadow:inset 0 0 0 1.5px ${c}`}"></i>`};
+  const todayX=pos(todayStr());
+  const gantt=`<div class="panel" style="overflow-x:auto"><h3>השנה הקרובה</h3>
+    <div style="min-width:620px">
+      <div style="display:grid;grid-template-columns:7.5em 1fr;align-items:end;font-size:11px;color:var(--mute)"><span></span>
+        <div style="display:grid;grid-template-columns:repeat(12,1fr)">${months.map(m=>`<span style="text-align:center;border-inline-start:.5px solid var(--line)">${MN[m.getMonth()]}${m.getMonth()===0?` ${m.getFullYear()}`:''}</span>`).join('')}</div></div>
+      ${players.map(p=>`<div style="display:grid;grid-template-columns:7.5em 1fr;align-items:center;min-height:30px;border-top:.5px solid var(--line)">
+        <button class="tbtn" data-calp="${esc(p)}" style="justify-self:start;color:var(--ink);display:flex;align-items:center;gap:6px;min-height:28px;padding:0 8px${ui.calP===p?';box-shadow:inset 0 0 0 1.5px '+pColor(p):''}"><i style="width:10px;height:10px;border-radius:50%;background:${pColor(p)};flex:none"></i>${esc(p)}</button>
+        <div style="position:relative;height:28px;background:repeating-linear-gradient(to left,transparent 0 calc(100%/12 - .5px),var(--line) calc(100%/12 - .5px) calc(100%/12))">
+          <i style="position:absolute;top:0;bottom:0;inset-inline-start:${todayX.toFixed(2)}%;width:2px;background:var(--red);opacity:.6"></i>
+          ${EVENTS.filter(e=>(e.players||[]).includes(p)&&(e.until||e.from)>=s0&&e.from<=e0).map(e=>bar(e,p)).join('')}</div></div>`).join('')}
+    </div>
+    <p class="note" style="margin:8px 0 0">פס מלא = בחו״ל · פס מפוספס = בארץ · הקו האדום = היום.${ui.calP?' מוצג רק '+esc(ui.calP)+'. לחיצה נוספת על השם מציגה את כולם.':' לחיצה על שם מציגה רק את הלוח שלו.'}</p></div>`;
+  const ed=ui.evEdit,cur=ed&&ed!=='new'?EVENTS.find(e=>e.id===ed):null,sel=new Set(cur?.players||[]);
+  const inp='width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:48px';
+  const form=`<form class="panel roster" id="evf"><h3>${cur?'עריכת אירוע':'אירוע חדש'}</h3>
+    <label for="ev-title">שם</label><input id="ev-title" maxlength="80" value="${esc(cur?.title||'')}" placeholder="למשל: אליפות אירופה לנוער" style="${inp}">
+    <label for="ev-kind">סוג</label><select id="ev-kind" style="${inp}">${Object.entries(EVK).map(([k,v])=>`<option value="${k}"${(cur?.kind||'comp')===k?' selected':''}>${v}</option>`).join('')}</select>
+    <label for="ev-where">איפה</label><select id="ev-where" style="${inp}">${Object.entries(EVW).map(([k,v])=>`<option value="${k}"${(cur?.where||'abroad')===k?' selected':''}>${v}</option>`).join('')}</select>
+    <label for="ev-loc">מקום (לא חובה)</label><input id="ev-loc" maxlength="80" value="${esc(cur?.loc||'')}" placeholder="למשל: זאגרב, קרואטיה" style="${inp}">
+    <label for="ev-from">מתאריך</label><input id="ev-from" type="date" value="${esc(cur?.from||'')}" style="${inp}">
+    <label for="ev-until">עד תאריך</label><input id="ev-until" type="date" value="${esc(cur?.until||'')}" style="${inp}">
+    <label>מי משתתף</label><div class="chips2" style="margin-bottom:6px"><button type="button" class="tbtn" data-evall="1">כולם</button><button type="button" class="tbtn" data-evall="0">אף אחד</button></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px">${GROUPS.a.p.map(p=>`<label style="display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:500;color:var(--ink);background:var(--card2);border-radius:10px;padding:8px 10px"><input type="checkbox" name="evp" value="${esc(p)}"${sel.has(p)?' checked':''} style="width:20px;height:20px;accent-color:${pColor(p)}"><i style="width:10px;height:10px;border-radius:50%;background:${pColor(p)}"></i>${esc(p)}</label>`).join('')}</div>
+    <label for="ev-notes">הערות (לא חובה)</label><textarea id="ev-notes" maxlength="600" style="min-height:80px">${esc(cur?.notes||'')}</textarea>
+    <button class="pill blue" type="submit">${ic('check')}שמירה</button><button type="button" class="linkbtn" data-evcancel="1" style="margin-top:6px">ביטול</button><p class="why" id="everr" role="alert"></p></form>`;
+  const byMonth={};evs.forEach(e=>{const k=e.from.slice(0,7);(byMonth[k]=byMonth[k]||[]).push(e)});
+  const card=e=>`<div class="panel pc"><div class="pch"><i class="dot" style="--c:${e.where==='abroad'?'var(--cb)':'var(--cg)'}">${ic(e.kind==='camp'?'users':'chart')}</i><span class="pcn"><b>${esc(e.title)}</b><small style="direction:rtl;text-align:start">${EVK[e.kind]||''} · ${EVW[e.where]||''}${e.loc?' · '+esc(e.loc):''}</small></span></div>
+    <p class="why" style="margin:0 0 8px">${fmtD(e.from)}${(e.until||e.from)!==e.from?' – '+fmtD(e.until):''} · ${evDays(e)} ימים</p>
+    <div class="chips2" style="margin:0 0 8px">${(e.players||[]).map(p=>`<span class="chip" style="background:${pColor(p)}22;color:var(--ink);box-shadow:inset 0 0 0 1.5px ${pColor(p)}">${esc(p)}</span>`).join('')}</div>
+    ${e.notes?`<div class="recap" style="margin:0 0 8px;white-space:pre-wrap">${esc(e.notes)}</div>`:''}
+    ${isMgr()?`<div class="chips2"><button class="tbtn" data-evedit="${esc(e.id)}">עריכה</button><button class="tbtn red" data-evdel="${esc(e.id)}">${ui.evDel===e.id?'למחוק?':'מחיקה'}</button></div>`:''}</div>`;
+  const MF=['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+  $('view').innerHTML=`${isMgr()?(ed?form:`<button class="pill green" data-evedit="new" style="width:100%;margin-bottom:16px">${ic('plus')}הוספת תחרות או מחנה</button>`):''}
+    ${!evReady?'<p class="why">טוען…</p>':''}${gantt}
+    ${evs.length?Object.entries(byMonth).map(([k,l])=>`<h2 class="sec-t">${MF[+k.slice(5)-1]} ${k.slice(0,4)}</h2>${l.map(card).join('')}`).join(''):`<div class="panel empty">${ic('cal','xl')}<p>${ui.calP?'אין אירועים ל'+esc(ui.calP)+' בשנה הקרובה':'עוד אין אירועים בשנה הקרובה'}</p></div>`}`;
 }
 
 /* ---------- injuries: who is injured, since when, until when, and the medical guidance ---------- */
@@ -914,6 +978,7 @@ function renderPerm(){
   <form class="panel roster" id="rosterf"><h3>רשימת השחקנים</h3><p class="why">שם אחד בכל שורה. שינוי שם של שחקן קיים מנתק אותו מההיסטוריה שלו.</p>
     <label for="rb">גדולים</label><textarea id="rb" dir="rtl">${esc(BIG.join('\n'))}</textarea>
     <label for="rs">קטנים</label><textarea id="rs" dir="rtl">${esc(SMALL.join('\n'))}</textarea>
+    <label for="rnf">לא משתתפים באימוני כושר (כולל חיזוקים וחד״כ)</label><textarea id="rnf" dir="rtl" style="min-height:90px">${esc(NO_FIT.join('\n'))}</textarea>
     <button class="pill blue" type="submit">${ic('check')}שמירת הרשימה</button><p class="why" id="rostererr" role="alert"></p></form>
   <form class="panel roster" id="coachf"><h3>מאמנים קבועים</h3><p class="why">מי מאמן בדרך כלל בכל אימון. אפשר עדיין לשנות לאימון מסוים בתוך כרטיס האימון.</p>
     ${SCHED.map((sl,d)=>sl.map(x=>`<label for="dc-${d}-${x.id}">יום ${DAYN[d]} · ${x.n}</label><input class="dcin" id="dc-${d}-${x.id}" data-key="${d}_${x.id}" value="${esc(defCoach(d,x.id))}" maxlength="40" autocomplete="off" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:44px">`).join('')).join('')}
@@ -926,10 +991,10 @@ function render(){
   if(gated()){ui.tab='gate';ui.sel=null;closeSheet()}
   else if(ui.tab==='gate')ui.tab='home';
   // coaches skip the dashboard, reports and permissions: they land straight on today's sessions in the weekly board
-  if(!gated()&&!isMgr()&&typeof ui.tab!=='number'&&!(ui.tab==='inj'&&canInj())){ui.week=ymd(sunday(new Date()));ui.tab=Math.min(new Date().getDay(),5);ui.sel=null}
+  if(!gated()&&!isMgr()&&typeof ui.tab!=='number'&&!(ui.tab==='inj'&&canInj())&&ui.tab!=='cal'){ui.week=ymd(sunday(new Date()));ui.tab=Math.min(new Date().getDay(),5);ui.sel=null}
   const scr=ui.tab+'|'+ui.week+'|'+(ui.sel||'')+'|'+authState+accessState,fresh=scr!==lastScreen;lastScreen=scr;
   renderHead();
-  if(ui.tab==='gate')renderGate();else if(ui.tab==='perm')renderPerm();else if(ui.tab==='inj')renderInj();
+  if(ui.tab==='gate')renderGate();else if(ui.tab==='perm')renderPerm();else if(ui.tab==='inj')renderInj();else if(ui.tab==='cal')renderCal();
   else if(ui.tab==='home'){ui.week=ymd(sunday(new Date()));renderHome()}else if(ui.tab==='rep')renderRep();else renderDay(ui.tab);
   if(fresh)enter();
 }
@@ -968,6 +1033,11 @@ $('view').addEventListener('click',e=>{
   if(ds.perm){ui.tab='perm';ui.del=null;render();scrollTo({top:0});return}
   if(ds.toggle){const c=cfg.list.find(x=>x.id===ds.toggle);if(!c)return;const st=new Set(c.slots||[]);st.has(ds.slot2)?st.delete(ds.slot2):st.add(ds.slot2);
     accessWrite(()=>db.doc('access/'+c.id).update({slots:SLOTS.map(x=>x.id).filter(x=>st.has(x))}));return}
+  if(ds.calp!==undefined){ui.calP=ui.calP===ds.calp||!ds.calp?null:ds.calp;render();return}
+  if(ds.evedit){if(!isMgr())return;ui.evEdit=ds.evedit;ui.evDel=null;render();$('ev-title')?.focus();return}
+  if(ds.evcancel){ui.evEdit=null;render();return}
+  if(ds.evall){document.querySelectorAll('#evf input[name=evp]').forEach(i=>i.checked=ds.evall==='1');return}
+  if(ds.evdel){if(!isMgr())return;if(ui.evDel!==ds.evdel){ui.evDel=ds.evdel;render();return}ui.evDel=null;db.doc('events/'+ds.evdel).delete().then(()=>setStatus('✓ האירוע נמחק')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
   if(ds.injacc){const c=cfg.list.find(x=>x.id===ds.injacc);if(!c)return;accessWrite(()=>db.doc('access/'+c.id).update({injuries:!c.injuries}));return}
   if(ds.injedit){ui.injEdit=ds.injedit;ui.injDel=null;render();$('ij-player')?.focus();return}
   if(ds.injcancel){ui.injEdit=null;render();return}
@@ -998,7 +1068,7 @@ function doAdd(k){
   const inp=$('in-'+k);if(!inp)return;const s=sesByKey(k);
   const name=inp.value.trim().replace(/\s+/g,' ').slice(0,40);
   if(!name){inp.focus();return}
-  const grp=GROUPS[SCHED[s.day].find(x=>x.id===s.slot).g].p;
+  const grp=slotPlayers(SCHED[s.day].find(x=>x.id===s.slot));
   if(s.ext.some(x=>x.n===name)||grp.includes(name)){inp.value='';inp.focus();return}
   s.ext.push({n:name,st:'in'});pending=false;open={[k]:'add'};
   save(s);$('in-'+k)?.focus();
@@ -1012,9 +1082,21 @@ $('view').addEventListener('submit',async e=>{
     pending=false;$('cn').blur();$('ce').blur();
     await accessWrite(()=>db.doc('access/'+em).set({name:n,slots:[],admin:false}),'✓ '+n+' נוסף. עכשיו סמנו לו קבוצות.');return}
   if(f.id==='rosterf'){const lines=id=>$(id).value.split('\n').map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean);
-    const big=[...new Set(lines('rb'))],small=[...new Set(lines('rs'))].filter(x=>!big.includes(x));
+    const big=[...new Set(lines('rb'))],small=[...new Set(lines('rs'))].filter(x=>!big.includes(x)),noFitness=[...new Set(lines('rnf'))];
     pending=false;document.activeElement?.blur();
-    try{await db.doc('config/roster').set({big,small},{merge:true});setStatus('✓ רשימת השחקנים נשמרה')}catch(err){$('rostererr').textContent='השמירה נכשלה ('+errText(err)+')'}}
+    try{await db.doc('config/roster').set({big,small,noFitness},{merge:true});setStatus('✓ רשימת השחקנים נשמרה')}catch(err){$('rostererr').textContent='השמירה נכשלה ('+errText(err)+')'}}
+  if(f.id==='evf'){
+    const title=$('ev-title').value.trim().slice(0,80),kind=$('ev-kind').value,where=$('ev-where').value,loc=$('ev-loc').value.trim().slice(0,80),from=$('ev-from').value,until=$('ev-until').value||$('ev-from').value,notes=$('ev-notes').value.trim().slice(0,600);
+    const players=[...f.querySelectorAll('input[name=evp]:checked')].map(i=>i.value);
+    if(!title){$('everr').textContent='צריך שם לאירוע.';return}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(from)){$('everr').textContent='צריך תאריך התחלה.';return}
+    if(until<from){$('everr').textContent='תאריך הסיום לפני ההתחלה.';return}
+    if(!players.length){$('everr').textContent='צריך לסמן לפחות שחקן/ית אחד/ת.';return}
+    const data={title,kind,where,loc,from,until,players,notes,ts:Date.now()};
+    pending=false;document.activeElement?.blur();
+    try{if(ui.evEdit&&ui.evEdit!=='new')await db.doc('events/'+ui.evEdit).set(data);else await db.collection('events').add(data);
+      ui.evEdit=null;setStatus('✓ האירוע נשמר');render()}catch(err){$('everr').textContent='השמירה נכשלה ('+errText(err)+')'}
+    return}
   if(f.id==='injf'){
     const player=$('ij-player').value,what=$('ij-what').value.trim().slice(0,120),from=$('ij-from').value,until=$('ij-until').value,guide=$('ij-guide').value.trim().slice(0,1500);
     if(!player){$('injerr').textContent='צריך לבחור שחקן/ית.';return}
