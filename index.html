@@ -427,6 +427,9 @@ const SCHED=[
   [at(FB,'8:00–9:15','חד״כ גדולים'),at(MB,'9:15–11:30'),at(HA,'15:15–16:15'),at(EV,'16:30–19:00')],
   [at(MB,'9:00–11:00')]
 ];
+// minutes since midnight of a session's start and end, from its hours text ("9:15–11:30")
+const tMin=(s,i)=>{const m=String(s.t||'').split('–')[i]?.trim().match(/^(\d{1,2}):(\d{2})/);return m?(+m[1])*60+(+m[2]):9999};
+SCHED.forEach(day=>day.sort((a,b)=>tMin(a,0)-tMin(b,0)||tMin(a,1)-tMin(b,1)));
 const DAYN=['ראשון','שני','שלישי','רביעי','חמישי','שישי'];
 const REASONS=['פציעה','ליגה','טיסה לחו״ל','מחלה','מנוחה','אחר'];
 const MAX=10;
@@ -445,7 +448,19 @@ let sessions={},open={},db=null,auth=null,pending=false;
 
 const sid=(w,d,s)=>w+'_'+d+'_'+s;
 const blank=(w,d,s)=>({id:sid(w,d,s),week:w,day:d,slot:s,absent:{},ext:[],cancelled:false,cancelNote:''});
-const getW=(w,d,s)=>sessions[sid(w,d,s.id)]||blank(w,d,s.id);
+const getW=(w,d,s)=>withEvents(sessions[sid(w,d,s.id)]||blank(w,d,s.id),ymd(addDays(parse(w),d)),s);
+// reason text used for an automatic absence, and whether a reason came from the competitions board
+const evReason=e=>(e.kind==='camp'?'מחנה אימונים':'תחרות')+(e.where==='abroad'?' בחו״ל':'');
+const isEvReason=r=>/^(תחרות|מחנה אימונים)/.test(r||'');
+// a session as seen on screen: saved absences, plus players away at an event that day
+// (unless a coach marked them present anyway, kept in ses.present)
+function withEvents(ses,date,slot){
+  const evs=(typeof EVENTS!=='undefined'?EVENTS:[]).filter(e=>e.from<=date&&(e.until||e.from)>=date&&(e.players||[]).length);
+  if(!evs.length)return ses;
+  const abs={...ses.absent},away={},keep=ses.present||{},mine=slotPlayers(slot);
+  evs.forEach(e=>e.players.forEach(p=>{if(mine.includes(p)&&!abs[p]&&!keep[p]){abs[p]=evReason(e);away[p]=e.title}}));
+  return Object.keys(away).length?{...ses,absent:abs,away}:ses;
+}
 const getS=(d,s)=>getW(ui.week,d,s);
 const isReg=n=>GROUPS.a.p.includes(n);
 
@@ -495,7 +510,7 @@ function alerts(){
   const ps=visPlayers();
   const hist=history(),t=parse(todayStr()),c28=ymd(addDays(t,-28)),c56=ymd(addDays(t,-56)),out=[];
   ps.forEach(p=>{
-    const log=playerLog(p,hist);let k=0;
+    const log=playerLog(p,hist).filter(x=>!isEvReason(x.why));let k=0;
     for(let i=log.length-1;i>=0&&!log[i].in;i--)k++;
     if(k>=2){const why=[...new Set(log.slice(-k).map(x=>x.why))].join(' · ');out.push({c:'no',t:'חסר '+k+' אימונים ברצף',p,why})}
     const a=log.filter(x=>x.date>c28),b=log.filter(x=>x.date>c56&&x.date<=c28);
@@ -628,10 +643,10 @@ function card(d,slot){
   const ses=getS(d,slot),g=GROUPS[slot.g],n=countOf(ses,slot),key=ses.id;
   const over=n>MAX,par=n%2===0,past=ymd(addDays(parse(ui.week),d))<=todayStr();
   const rc=past?recap(d,slot):null;
-  const opts=v=>`<option value=""${!v?' selected':''}>מגיע</option>`+REASONS.map(r=>`<option${v===r?' selected':''}>${r}</option>`).join('');
+  const opts=v=>`<option value=""${!v?' selected':''}>מגיע</option>`+(v&&!REASONS.includes(v)?`<option selected>${esc(v)}</option>`:'')+REASONS.map(r=>`<option${v===r?' selected':''}>${r}</option>`).join('');
   const regs=slotPlayers(slot).map(p=>{const v=ses.absent[p]||'',sec=rc&&rc.second.includes(p);
     const inj=injuredOn(p,ymd(addDays(parse(ui.week),d)));
-    return `<li class="p${v?' out':''}"><span class="nm">${esc(p)}${inj?'<span class="tag no">פצוע/ה</span>':''}${sec?'<span class="tag no">פעם שנייה ברצף</span>':''}</span><span class="pick"><select class="st" data-k="${key}" data-reg="${esc(p)}" aria-label="סטטוס ${esc(p)}">${opts(v)}</select>${ic('down')}</span></li>`}).join('');
+    return `<li class="p${v?' out':''}"><span class="nm">${esc(p)}${inj?'<span class="tag no">פצוע/ה</span>':''}${ses.away&&ses.away[p]?`<span class="tag">${esc(ses.away[p])}</span>`:''}${sec?'<span class="tag no">פעם שנייה ברצף</span>':''}</span><span class="pick"><select class="st" data-k="${key}" data-reg="${esc(p)}"${ses.away&&ses.away[p]?' data-ev="1"':''} aria-label="סטטוס ${esc(p)}">${opts(v)}</select>${ic('down')}</span></li>`}).join('');
   const exts=ses.ext.map((e,i)=>`<li class="p${e.st==='out'?' out':''}"><span class="nm">${esc(e.n)}${isReg(e.n)?'<span class="tag">קבוע · תוספת</span>':''}</span><span class="row"><span class="pick"><select class="st" data-k="${key}" data-ext="${i}" aria-label="סטטוס ${esc(e.n)}"><option value="in"${e.st!=='out'?' selected':''}>מגיע</option><option value="out"${e.st==='out'?' selected':''}>לא הגיע</option></select>${ic('down')}</span><button class="rm" data-k="${key}" data-rm="${i}" aria-label="הסרת ${esc(e.n)}">${ic('x')}</button></span></li>`).join('');
   const addOpen=open[key]==='add',canOpen=open[key]==='cancel';
   const sugg=[...new Set([...GROUPS.a.p.filter(p=>!slotPlayers(slot).includes(p)),...allExtNames()])].filter(x=>!ses.ext.some(e=>e.n===x));
@@ -677,7 +692,7 @@ function tile(w,d,slot){
 }
 function tilesFor(w,d){
   const any=SCHED[d].some(s=>vis(s.id));if(!any)return `<div class="panel empty">${ic('cal','xl')}<p>אין לך אימונים ביום ${DAYN[d]}</p></div>`;
-  return CATS.map(c=>{const sl=SCHED[d].filter(s=>c.s.includes(s.id)&&vis(s.id));return sl.length?`<h3 class="cath" data-cat="${c.id}">אימוני ${c.n}</h3>${sl.map(s=>tile(w,d,s)).join('')}`:''}).join('');
+  return SCHED[d].filter(s=>vis(s.id)).map(s=>tile(w,d,s)).join('');
 }
 function renderDay(d){
   const slot=ui.sel&&SCHED[d].find(s=>vis(s.id)&&sid(ui.week,d,s.id)===ui.sel);
@@ -1022,7 +1037,10 @@ $('view').addEventListener('change',e=>{
   if(t.matches('input.coachin')){const ses=sesByKey(t.dataset.k),v=t.value.trim().replace(/\s+/g,' ').slice(0,40);if(v!==(ses.coach||'')){if(v)ses.coach=v;else delete ses.coach;pending=false;save(ses)}return}
   if(!t.matches('select.st'))return;
   const ses=sesByKey(t.dataset.k);
-  if(t.dataset.reg!==undefined){if(t.value)ses.absent[t.dataset.reg]=t.value;else delete ses.absent[t.dataset.reg]}
+  if(t.dataset.reg!==undefined){const p=t.dataset.reg;ses.present={...(ses.present||{})};
+    if(t.value){ses.absent[p]=t.value;delete ses.present[p]}
+    else{delete ses.absent[p];if(t.dataset.ev)ses.present[p]=true}
+    if(!Object.keys(ses.present).length)delete ses.present}
   else ses.ext[+t.dataset.ext].st=t.value;
   save(ses);
 });
