@@ -148,6 +148,11 @@ button.prow{width:calc(100% - 16px);background:none;border-left:0;border-right:0
 .gh+button.prow{border-top:0}
 .pnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
 .pnav span{font-size:13px;color:var(--mute);font-weight:600}
+.xlinks{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 0;padding-top:14px;border-top:.5px solid var(--line)}
+.xlink{flex:1 1 140px;display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border:0;border-radius:14px;background:var(--card);color:var(--cbt);font-size:16px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.xlink .ic{width:20px;height:20px}
+.xlink i{font-style:normal;font-size:13px;font-weight:700;min-width:24px;height:24px;padding:0 6px;border-radius:999px;display:grid;place-items:center;background:var(--cbl);color:var(--cbt)}
+.xlink i.no{background:var(--nobg);color:var(--no)}
 .prow .who b{display:block;font-weight:600}
 .prow .who small,.why{color:var(--mute);font-size:13px}
 .bar{height:8px;background:var(--card2);border-radius:4px;overflow:hidden}
@@ -485,6 +490,9 @@ const vis=id=>!allowed||allowed.has(id);
 const isMgr=()=>me?.admin===true;
 // the injuries list is medical information: only managers and people given injuries access may see it
 const canInj=()=>isMgr()||me?.injuries===true;
+// support meeting and fortnightly plan: managers, and people given that section in their access entry
+const canMeet=()=>isMgr()||me?.meetings===true,canPlan=()=>isMgr()||me?.plans===true;
+let MEET=[],meetReady=false,PLANS=[],planReady=false;
 let INJ=[],injReady=false,EVENTS=[],evReady=false;
 const visPlayers=()=>!allowed?GROUPS.a.p:[...new Set(SCHED.flat().filter(x=>allowed.has(x.id)).flatMap(x=>slotPlayers(x)))];
 const gated=()=>authState!=='in'||accessState!=='ok'||!me;
@@ -556,12 +564,14 @@ function stopAll(){Object.keys(unsub).forEach(stop)}
 let subKey='';
 // re-subscribe to the data this person may read: everything for a manager, only their groups for a coach
 function resubscribe(){
-  const key=!me?'':me.admin===true?'admin':'coach:'+[...(me.slots||[])].sort().join(',')+(me.injuries===true?'|inj':'');
+  const key=!me?'':me.admin===true?'admin':'coach:'+[...(me.slots||[])].sort().join(',')+(me.injuries===true?'|inj':'')+(me.meetings===true?'|meet':'')+(me.plans===true?'|plan':'');
   if(key===subKey)return;subKey=key;
-  ['sessions','roster','access','injuries','events'].forEach(stop);EVENTS=[];evReady=false;sessions={};cfg={list:[]};cfgReady=false;rosterReady=false;setRoster(null);INJ=[];injReady=false;
+  ['sessions','roster','access','injuries','events','meetings','plans'].forEach(stop);EVENTS=[];evReady=false;MEET=[];meetReady=false;PLANS=[];planReady=false;sessions={};cfg={list:[]};cfgReady=false;rosterReady=false;setRoster(null);INJ=[];injReady=false;
   if(!me)return;
   subscribeRoster();
   if(canInj())subscribeInj();
+  if(canMeet())subscribeList('meetings',x=>{MEET=x;meetReady=true});
+  if(canPlan())subscribeList('plans',x=>{PLANS=x;planReady=true});
   subscribeEvents();
   if(me.admin===true){subscribe(db.collection('sessions'));subscribeCfg()}
   else if((me.slots||[]).length)subscribe(db.collection('sessions').where('slot','in',[...me.slots].slice(0,30)));
@@ -583,6 +593,10 @@ function subscribeRoster(){
   unsub.roster=db.doc('config/roster').onSnapshot(snap=>{setRoster(snap.exists?snap.data():null);rosterReady=true;safeRender()},
     err=>setStatus('לא הצלחתי לטעון את רשימת השחקנים ('+errText(err)+')',true));
 }
+function subscribeList(col,set){
+  unsub[col]=db.collection(col).onSnapshot(snap=>{set(snap.docs.map(d=>({id:d.id,...d.data()})));safeRender()},
+    err=>setStatus('לא הצלחתי לטעון ('+col+': '+errText(err)+')',true));
+}
 function subscribeEvents(){
   unsub.events=db.collection('events').onSnapshot(snap=>{EVENTS=snap.docs.map(d=>({id:d.id,...d.data()}));evReady=true;safeRender()},
     err=>setStatus('לא הצלחתי לטעון את לוח התחרויות ('+errText(err)+')',true));
@@ -594,7 +608,7 @@ function subscribeInj(){
 // coaches and their groups, edited by a manager on the permissions screen
 function subscribeCfg(){
   unsub.access=db.collection('access').onSnapshot(snap=>{
-    cfg={list:snap.docs.map(d=>{const x=d.data();return{id:d.id,email:d.id,name:x.name||d.id,slots:[...(x.slots||[])],admin:x.admin===true,injuries:x.injuries===true}}).sort((a,b)=>(b.admin-a.admin)||a.name.localeCompare(b.name,'he'))};
+    cfg={list:snap.docs.map(d=>{const x=d.data();return{id:d.id,email:d.id,name:x.name||d.id,slots:[...(x.slots||[])],admin:x.admin===true,injuries:x.injuries===true,meetings:x.meetings===true,plans:x.plans===true}}).sort((a,b)=>(b.admin-a.admin)||a.name.localeCompare(b.name,'he'))};
     cfgReady=true;safeRender();
   },err=>setStatus('לא הצלחתי לטעון את ההרשאות ('+errText(err)+')',true));
 }
@@ -629,14 +643,14 @@ search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',ban:'M4.9 4.9l14.2
 f:'M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11',
 inj:'M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z'};
 const ic=(k,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
-const TITLES={home:'דשבורד',rep:'דוחות',perm:'הרשאות מאמנים',gate:'נוכחות באימונים',inj:'פציעות',cal:'לוח תחרויות'};
+const TITLES={home:'דשבורד',rep:'דוחות',perm:'הרשאות מאמנים',gate:'נוכחות באימונים',inj:'פציעות',cal:'לוח תחרויות',meet:'ישיבת מעטפת',plan:'תכנון דו שבועי'};
 function renderHead(){
   const s=parse(ui.week),e=addDays(s,5),t=todayStr();
   const isDay=typeof ui.tab==='number';
   $('wlabel').textContent=dm(s)+' – '+dm(e)+'.'+e.getFullYear();
   $('ttl').textContent=isDay?'לוח אימונים':TITLES[ui.tab];
   document.body.classList.toggle('is-home',ui.tab==='home');
-  $('weekctl').hidden=!isDay;$('hback').hidden=ui.tab==='home'||ui.tab==='gate'||(!isMgr()&&!ui.sel&&ui.tab!=='inj'&&ui.tab!=='cal');
+  $('weekctl').hidden=!isDay;$('hback').hidden=ui.tab==='home'||ui.tab==='gate'||(!isMgr()&&!ui.sel&&!['inj','cal','meet','plan'].includes(ui.tab));
   document.querySelector('.eyebrow').textContent=me?.name?'שלום '+me.name+' · אקדמיה לטניס שולחן':'אקדמיה לטניס שולחן · וינגייט';$('hback').setAttribute('aria-label',ui.sel?'חזרה לאימוני היום':'חזרה לדשבורד');
   $('status').hidden=ui.tab==='gate';
   $('tabs').hidden=!isDay;
@@ -657,7 +671,7 @@ function card(d,slot){
   const exIn=ses.ext.filter(e=>e.st!=='out').length;
   return `<article class="card${ses.cancelled?' cancel':''}">
     ${ses.cancelled?`<div class="banner">האימון בוטל${ses.cancelNote?' · '+esc(ses.cancelNote):''}</div>`:''}
-    <div class="chead" data-cat="${catOf(slot.id)}"><i class="dot lg">${ic(catOf(slot.id))}</i><div class="ct"><h2>${slot.n}</h2><div class="grp">יום ${DAYN[d]} ${dm(addDays(parse(ui.week),d))}${slot.t?' · '+slot.t:''} · ${g.n}</div></div>
+    <div class="chead" data-cat="${catOf(slot.id)}"><i class="dot lg">${ic(catOf(slot.id))}</i><div class="ct"><h2>${slot.n}</h2><div class="grp">יום ${DAYN[d]} ${dm(addDays(parse(ui.week),d))}${slot.t?` · <span dir="ltr">${slot.t}</span>`:''} · ${g.n}</div></div>
       <div class="count"><span class="ring" data-cat="${catOf(slot.id)}"><svg viewBox="0 0 60 60" aria-hidden="true"><circle class="tr" cx="30" cy="30" r="24"/><circle class="pr" cx="30" cy="30" r="24" style="--C:150.8;stroke-dasharray:150.8;stroke-dashoffset:${(150.8*(1-Math.min(n,MAX)/MAX)).toFixed(1)}"/></svg><span><b>${n}</b><small>מתוך ${MAX}</small></span></span>
       <div class="chips">${over?`<span class="chip over">חריגה +${n-MAX}</span>`:''}<span class="chip ${par?'even':'odd'}">${par?'זוגי':'אי־זוגי'}</span></div></div></div>
     <div class="meter"><i class="${over?'over':''}" style="width:${Math.min(100,n/MAX*100)}%"></i></div>
@@ -690,7 +704,7 @@ function tile(w,d,slot){
   const C=2*Math.PI*24,off=ses.cancelled?C:C*(1-Math.min(n,MAX)/MAX);
   return `<button class="tile${ses.cancelled?' x':''}" data-cat="${c}" data-sel="${ses.id}" aria-label="${slot.n}, ${ses.cancelled?'בוטל':n+' מתוך '+MAX}, ${st[1]}">
     <i class="dot">${ic(c)}</i>
-    <span class="tt"><b>${slot.n}</b><small>${slot.t?slot.t+' · ':''}${GROUPS[slot.g].n}${coach?` · ${esc(coach)}${ses.coach?'':' (בד״כ)'}`:''}</small><i class="chip ${st[0]}">${st[1]}</i></span>
+    <span class="tt"><b>${slot.n}</b><small>${slot.t?`<span dir="ltr">${slot.t}</span> · `:''}${GROUPS[slot.g].n}${coach?` · ${esc(coach)}${ses.coach?'':' (בד״כ)'}`:''}</small><i class="chip ${st[0]}">${st[1]}</i></span>
     <span class="ring"><svg viewBox="0 0 60 60" aria-hidden="true"><circle class="tr" cx="30" cy="30" r="24"/><circle class="pr" cx="30" cy="30" r="24" style="--C:${C.toFixed(1)};stroke-dasharray:${C.toFixed(1)};stroke-dashoffset:${off.toFixed(1)}"/></svg><span><b>${ses.cancelled?'–':n}</b><small>מתוך ${MAX}</small></span></span>
   </button>`;
 }
@@ -701,7 +715,9 @@ function tilesFor(w,d){
 function renderDay(d){
   const slot=ui.sel&&SCHED[d].find(s=>vis(s.id)&&sid(ui.week,d,s.id)===ui.sel);
   if(slot){$('view').innerHTML=`<div class="one">${card(d,slot)}</div>`;return}
-  $('view').innerHTML=(!isMgr()?`<button class="big wide" data-tab="cal" style="margin:0 0 10px"><span>לוח תחרויות</span><i class="badge blue">${calUpcoming().length||ic('cal')}</i></button>`:'')+(!isMgr()&&canInj()?`<button class="big wide" data-tab="inj" style="margin:0 0 14px"><span>פציעות</span><i class="badge${injActive().length?'':' ok'}">${injActive().length||ic('check')}</i></button>`:'')+`<div class="tiles">${tilesFor(ui.week,d)}</div>`+(isMgr()?'':`<button class="linkbtn" data-signout="1">יציאה${myEmail?' · '+esc(myEmail):''}</button>`);
+  // coaches: the sessions to mark come first; the competitions board and injuries sit below them as smaller links
+  const extras=isMgr()?'':`<div class="xlinks"><button class="xlink" data-tab="cal">${ic('cal')}<span>לוח תחרויות</span>${calUpcoming().length?`<i>${calUpcoming().length}</i>`:''}</button>${canInj()?`<button class="xlink" data-tab="inj">${ic('inj')}<span>פציעות</span>${injActive().length?`<i class="no">${injActive().length}</i>`:''}</button>`:''}${canMeet()?`<button class="xlink" data-tab="meet">${ic('check')}<span>ישיבת מעטפת</span>${openTasks().length?`<i>${openTasks().length}</i>`:''}</button>`:''}${canPlan()?`<button class="xlink" data-tab="plan">${ic('list')}<span>תכנון דו שבועי</span></button>`:''}</div>`;
+  $('view').innerHTML=`<div class="tiles">${tilesFor(ui.week,d)}</div>`+extras+(isMgr()?'':`<button class="linkbtn" data-signout="1">יציאה${myEmail?' · '+esc(myEmail):''}</button>`);
 }
 // sessions of the current month that already happened (today's only once touched)
 function monthHist(){const t=new Date();return history(ymd(new Date(t.getFullYear(),t.getMonth(),1)))}
@@ -744,6 +760,8 @@ function renderHome(){
     <button class="pill green" data-mark="1">${ic('check')}סימון נוכחות</button>
     <button class="pill blue" data-tab="day">${ic('cal')}לוח השבוע</button>
   </div>
+  <button class="big wide" data-tab="meet"><span>ישיבת מעטפת</span><i class="badge${openTasks().length?'':' ok'}">${openTasks().length||ic('check')}</i></button>
+  <button class="big wide" data-tab="plan"><span>תכנון דו שבועי</span><i class="bi">${ic('list')}</i></button>
   <button class="big wide" data-tab="cal"><span>לוח תחרויות</span><i class="badge blue">${calUpcoming().length||ic('cal')}</i></button>
   ${canInj()?`<button class="big wide" data-tab="inj"><span>פציעות</span><i class="badge${injActive().length?'':' ok'}">${injActive().length||ic('check')}</i></button>`:''}
   ${isMgr()?`<button class="big wide" data-perm="1"><span>הרשאות מאמנים</span><i class="badge blue">${cfg.list.length}</i></button>`:''}
@@ -916,6 +934,70 @@ async function signIn(){
   catch(e){authState='out';gateErr=friendlyAuthError(e)||'הכניסה נכשלה. נסו שוב.';render()}
 }
 
+/* ---------- support meeting: tasks written by a manager, ticked off when done ---------- */
+function openTasks(){return MEET.flatMap(m=>(m.tasks||[]).filter(t=>!t.done).map(t=>({...t,mid:m.id,date:m.date})))}
+function renderMeet(){
+  if(!canMeet()){ui.tab='home';return render()}
+  const list=MEET.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')),open=openTasks();
+  const inp='width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:48px';
+  const form=`<form class="panel roster" id="mtf"><h3>פגישה חדשה</h3>
+    <label for="mt-date">תאריך הפגישה</label><input id="mt-date" type="date" value="${todayStr()}" style="${inp}">
+    <label for="mt-tasks">משימות (כל משימה בשורה)</label><textarea id="mt-tasks" style="min-height:140px" placeholder="למשל: לתאם בדיקת כושר לגדולים"></textarea>
+    <label for="mt-notes">סיכום / הערות (לא חובה)</label><textarea id="mt-notes" style="min-height:80px"></textarea>
+    <button class="pill blue" type="submit">${ic('check')}שמירה</button><button type="button" class="linkbtn" data-mtcancel="1" style="margin-top:6px">ביטול</button><p class="why" id="mterr" role="alert"></p></form>`;
+  const task=(m,t)=>`<div class="dl" style="align-items:center"><button class="tbtn" data-task="${esc(m.id)}|${esc(t.id)}" aria-pressed="${!!t.done}" aria-label="${t.done?'בוצע, לחיצה מבטלת':'סימון כבוצע'}" style="flex:none;width:40px;height:40px;padding:0;display:grid;place-items:center;border-radius:12px;${t.done?'background:var(--okbar);color:#fff':'background:var(--card2);color:var(--mute);box-shadow:inset 0 0 0 2px var(--line)'}">${t.done?ic('check'):''}</button>
+    <span style="flex:1;${t.done?'color:var(--mute);text-decoration:line-through':''}">${esc(t.text)}${t.done&&t.doneOn?`<small class="why" style="display:block;text-decoration:none">בוצע ${fmtD(t.doneOn)}${t.doneBy?' · '+esc(t.doneBy):''}</small>`:''}</span>
+    ${isMgr()?`<button class="rm" data-taskdel="${esc(m.id)}|${esc(t.id)}" aria-label="מחיקת המשימה">${ic('x')}</button>`:''}</div>`;
+  const card=(m,k)=>{const ts=m.tasks||[],done=ts.filter(t=>t.done).length;return `<div class="panel pc"${k===0?' style="border-inline-start:4px solid var(--cb)"':''}>
+    <div class="pch"><i class="dot" style="--c:var(--cb)">${ic('cal')}</i><span class="pcn"><b>פגישה ${fmtD(m.date)}.${(m.date||'').slice(0,4)}</b><small style="direction:rtl;text-align:start">${done}/${ts.length} בוצעו${k===0?' · הפגישה האחרונה':''}</small></span></div>
+    ${ts.length?`<div class="bar" style="margin:0 0 8px"><i style="width:${ts.length?Math.round(done/ts.length*100):0}%"></i></div>`:''}
+    ${ts.map(t=>task(m,t)).join('')}
+    ${isMgr()?`<form class="taskf" data-m="${esc(m.id)}" style="display:flex;gap:8px;margin-top:8px"><input name="t" maxlength="200" placeholder="הוספת משימה" style="flex:1;font-size:16px;padding:8px 10px;border:0;border-radius:10px;background:var(--card2);min-height:44px"><button class="btn" type="submit">הוספה</button></form>`:''}
+    ${m.notes?`<div class="recap" style="margin:10px 0 0;white-space:pre-wrap">${esc(m.notes)}</div>`:''}
+    ${isMgr()?`<div class="chips2" style="margin-top:8px"><button class="tbtn red" data-mtdel="${esc(m.id)}">${ui.mtDel===m.id?'למחוק את הפגישה?':'מחיקת הפגישה'}</button></div>`:''}</div>`};
+  $('view').innerHTML=`<p class="dateline">משימות מהישיבה. מי שקיבל הרשאה יכול לסמן ✓ כשמשימה בוצעה.</p>
+    ${isMgr()?(ui.mtEdit?form:`<button class="pill green" data-mtnew="1" style="width:100%;margin-bottom:16px">${ic('plus')}פגישה חדשה</button>`):''}
+    ${!meetReady?'<p class="why">טוען…</p>':''}
+    ${open.length?`<div class="panel"><h3>משימות פתוחות · ${open.length}</h3>${open.map(t=>`<div class="dl"><span>${esc(t.text)}</span><span class="why">מפגישה ${fmtD(t.date)}</span></div>`).join('')}</div>`:(list.length?`<div class="panel empty">${ic('check','xl')}<p>כל המשימות בוצעו</p></div>`:'')}
+    ${list.length?`<h2 class="sec-t">כל הפגישות</h2>${list.map(card).join('')}`:`<div class="panel empty">${ic('cal','xl')}<p>עוד אין פגישות</p></div>`}`;
+}
+
+/* ---------- fortnightly plan: what each player works on in the next two weeks, with history to compare ---------- */
+// work points: one per line; a line starting with * is a highlighted point
+const plLines=s=>String(s||'').split('\n').map(x=>x.trim()).filter(Boolean);
+const plItem=l=>/^\*/.test(l)?`<li style="font-weight:700;color:var(--cbt)">${esc(l.replace(/^\*\s*/,''))}</li>`:`<li>${esc(l)}</li>`;
+function renderPlan(){
+  if(!canPlan()){ui.tab='home';return render()}
+  const plans=PLANS.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')),last=plans[0];
+  const groups=[['קטנים',SMALL],['גדולים',BIG]],mode=ui.plMode||'plan';
+  const inp='width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:48px';
+  if(ui.plEdit){
+    const cur=ui.plEdit!=='new'?PLANS.find(x=>x.id===ui.plEdit):(ui.plCopy?last:null);
+    $('view').innerHTML=`<form class="panel roster" id="plf"><h3>${ui.plEdit!=='new'?'עריכת תכנון':'תכנון חדש'}</h3>
+      <label for="pl-date">תאריך המפגש</label><input id="pl-date" type="date" value="${esc(ui.plEdit!=='new'?cur?.date:todayStr())}" style="${inp}">
+      <p class="why">נקודה בכל שורה. שורה שמתחילה ב-* תודגש.</p>
+      ${groups.map(([g,ps])=>`<h3 style="margin-top:14px">${g}</h3>${ps.map(p=>`<label for="pl-${esc(p)}">${esc(p)}</label><textarea id="pl-${esc(p)}" data-plp="${esc(p)}" style="min-height:90px">${esc(cur?.items?.[p]||'')}</textarea>`).join('')}`).join('')}
+      <label for="pl-notes">הערות כלליות (לא חובה)</label><textarea id="pl-notes" style="min-height:70px">${esc(ui.plEdit!=='new'?cur?.notes||'':'')}</textarea>
+      <button class="pill blue" type="submit">${ic('check')}שמירה</button><button type="button" class="linkbtn" data-plcancel="1" style="margin-top:6px">ביטול</button><p class="why" id="plerr" role="alert"></p></form>`;
+    return;
+  }
+  const seg=`<div class="sumhead"><div class="seg" role="group" aria-label="תצוגה"><button data-plmode="plan" aria-pressed="${mode==='plan'}">לפי מפגש</button><button data-plmode="player" aria-pressed="${mode==='player'}">לפי שחקן</button></div></div>`;
+  const add=isMgr()?`<div class="duo"><button class="pill green" data-plnew="copy">${ic('plus')}תכנון חדש (מהקודם)</button><button class="pill blue" data-plnew="blank">${ic('plus')}תכנון ריק</button></div>`:'';
+  let body='';
+  if(!plans.length)body=`<div class="panel empty">${ic('list','xl')}<p>עוד אין תכנונים</p></div>`;
+  else if(mode==='player'){
+    const all=GROUPS.a.p,p=ui.plP&&all.includes(ui.plP)?ui.plP:all[0],hist=plans.slice().reverse().filter(x=>x.items?.[p]);
+    body=`<div class="chips2" style="margin-bottom:14px">${all.map(x=>`<button class="gchip" data-plp="${esc(x)}" aria-pressed="${x===p}" style="--c:var(--cb)">${esc(x)}</button>`).join('')}</div>
+      ${hist.length?hist.map((x,i)=>`<div class="panel"${i===hist.length-1?' style="border-inline-start:4px solid var(--cb)"':''}><h3>${fmtD(x.date)}.${x.date.slice(0,4)}${i===0&&hist.length>1?' · ההתחלה':''}${i===hist.length-1?' · התכנון האחרון':''}</h3><ul class="ins" style="list-style:none">${plLines(x.items[p]).map(plItem).join('')}</ul></div>`).join(''):`<div class="panel empty"><p>אין עדיין נקודות עבודה עבור ${esc(p)}</p></div>`}`;
+  } else {
+    body=plans.map((x,k)=>`<div class="panel"${k===0?' style="border-inline-start:4px solid var(--cb)"':''}><h3>מפגש ${fmtD(x.date)}.${x.date.slice(0,4)}${k===0?' · האחרון':''}</h3>
+      ${groups.map(([g,ps])=>{const rows=ps.filter(p=>x.items?.[p]);return rows.length?`<p class="sh-h" style="margin:10px 0 4px">${g}</p>${rows.map(p=>`<div style="padding:8px 0;border-top:.5px solid var(--line)"><button class="tbtn" data-plp="${esc(p)}" style="margin-bottom:4px">${esc(p)}</button><ul class="ins" style="list-style:none">${plLines(x.items[p]).map(plItem).join('')}</ul></div>`).join('')}`:''}).join('')}
+      ${x.notes?`<div class="recap" style="margin:10px 0 0;white-space:pre-wrap">${esc(x.notes)}</div>`:''}
+      ${isMgr()?`<div class="chips2" style="margin-top:8px"><button class="tbtn" data-pledit="${esc(x.id)}">עריכה</button><button class="tbtn red" data-pldel="${esc(x.id)}">${ui.plDel===x.id?'למחוק?':'מחיקה'}</button></div>`:''}</div>`).join('');
+  }
+  $('view').innerHTML=`${add}${seg}${!planReady?'<p class="why">טוען…</p>':''}${body}`;
+}
+
 /* ---------- annual calendar: competitions and training camps, abroad or in Israel, per player ---------- */
 const PCOL=['#E4572E','#2E86AB','#E0A100','#8E44AD','#2F9E5B','#D7263D','#13A3A3','#F26CA7','#5C6BC0','#8D6E63','#7CB342','#FF7F11'];
 // each player keeps a fixed colour by their place in the player list
@@ -1035,6 +1117,8 @@ function renderPerm(){
       ${self?'<span class="why">זה את/ה</span>':`<button class="tbtn red" data-del="${esc(c.id)}">${ui.del===c.id?'למחוק?':'מחיקה'}</button>`}</div>
     <button class="gchip mgr" data-mgr="${esc(c.id)}" aria-pressed="${!!c.admin}" ${self?'disabled title="אי אפשר להוריד לעצמך הרשאת מנהל"':''}>${ic('users')}מנהל/ת · רואה הכול</button>
     ${c.admin?'':`<button class="gchip mgr" style="--c:var(--red)" data-injacc="${esc(c.id)}" aria-pressed="${!!c.injuries}">${ic('inj')}רואה פציעות</button>`}
+    ${c.admin?'':`<button class="gchip mgr" style="--c:var(--cb)" data-flag="meetings" data-who="${esc(c.id)}" aria-pressed="${!!c.meetings}">${ic('check')}רואה ישיבת מעטפת</button>`}
+    ${c.admin?'':`<button class="gchip mgr" style="--c:var(--cg)" data-flag="plans" data-who="${esc(c.id)}" aria-pressed="${!!c.plans}">${ic('list')}רואה תכנון דו שבועי</button>`}
     ${c.admin?'':`<p class="why">אימוני טניס:</p>`}
     ${c.admin?'':`<div class="chips2">${SLOTS.filter(x=>catOf(x.id)!=='f').map(x=>`<button class="gchip" data-cat="${catOf(x.id)}" data-toggle="${esc(c.id)}" data-slot2="${x.id}" aria-pressed="${(c.slots||[]).includes(x.id)}">${ic(catOf(x.id))}${x.n}</button>`).join('')}</div>`}
     ${c.admin?'':`<p class="why">אימוני כושר:</p><div class="chips2">${SLOTS.filter(x=>catOf(x.id)==='f').map(x=>`<button class="gchip" data-cat="f" data-toggle="${esc(c.id)}" data-slot2="${x.id}" aria-pressed="${(c.slots||[]).includes(x.id)}">${ic('f')}${x.n}</button>`).join('')}</div>`}</div>`};
@@ -1057,10 +1141,10 @@ function render(){
   if(gated()){ui.tab='gate';ui.sel=null;closeSheet()}
   else if(ui.tab==='gate')ui.tab='home';
   // coaches skip the dashboard, reports and permissions: they land straight on today's sessions in the weekly board
-  if(!gated()&&!isMgr()&&typeof ui.tab!=='number'&&!(ui.tab==='inj'&&canInj())&&ui.tab!=='cal'){ui.week=ymd(sunday(new Date()));ui.tab=Math.min(new Date().getDay(),5);ui.sel=null}
+  if(!gated()&&!isMgr()&&typeof ui.tab!=='number'&&!(ui.tab==='inj'&&canInj())&&ui.tab!=='cal'&&!(ui.tab==='meet'&&canMeet())&&!(ui.tab==='plan'&&canPlan())){ui.week=ymd(sunday(new Date()));ui.tab=Math.min(new Date().getDay(),5);ui.sel=null}
   const scr=ui.tab+'|'+ui.week+'|'+(ui.sel||'')+'|'+authState+accessState,fresh=scr!==lastScreen;lastScreen=scr;
   renderHead();
-  if(ui.tab==='gate')renderGate();else if(ui.tab==='perm')renderPerm();else if(ui.tab==='inj')renderInj();else if(ui.tab==='cal')renderCal();
+  if(ui.tab==='gate')renderGate();else if(ui.tab==='perm')renderPerm();else if(ui.tab==='inj')renderInj();else if(ui.tab==='cal')renderCal();else if(ui.tab==='meet')renderMeet();else if(ui.tab==='plan')renderPlan();
   else if(ui.tab==='home'){ui.week=ymd(sunday(new Date()));renderHome()}else if(ui.tab==='rep')renderRep();else renderDay(ui.tab);
   if(fresh)enter();
 }
@@ -1102,6 +1186,21 @@ $('view').addEventListener('click',e=>{
   if(ds.perm){ui.tab='perm';ui.del=null;render();scrollTo({top:0});return}
   if(ds.toggle){const c=cfg.list.find(x=>x.id===ds.toggle);if(!c)return;const st=new Set(c.slots||[]);st.has(ds.slot2)?st.delete(ds.slot2):st.add(ds.slot2);
     accessWrite(()=>db.doc('access/'+c.id).update({slots:SLOTS.map(x=>x.id).filter(x=>st.has(x))}));return}
+  if(ds.flag){const c=cfg.list.find(x=>x.id===ds.who);if(!c||!['meetings','plans'].includes(ds.flag))return;accessWrite(()=>db.doc('access/'+c.id).update({[ds.flag]:!c[ds.flag]}));return}
+  if(ds.mtnew){if(!isMgr())return;ui.mtEdit='new';render();$('mt-date')?.focus();return}
+  if(ds.mtcancel){ui.mtEdit=null;render();return}
+  if(ds.mtdel){if(!isMgr())return;if(ui.mtDel!==ds.mtdel){ui.mtDel=ds.mtdel;render();return}ui.mtDel=null;db.doc('meetings/'+ds.mtdel).delete().then(()=>setStatus('✓ הפגישה נמחקה')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
+  if(ds.task){const[mid,tid]=ds.task.split('|'),m=MEET.find(x=>x.id===mid);if(!m)return;
+    const tasks=(m.tasks||[]).map(t=>t.id===tid?{...t,done:!t.done,doneOn:!t.done?todayStr():'',doneBy:!t.done?(me?.name||''):''}:t);
+    db.doc('meetings/'+mid).update({tasks,ts:Date.now()}).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return}
+  if(ds.taskdel){if(!isMgr())return;const[mid,tid]=ds.taskdel.split('|'),m=MEET.find(x=>x.id===mid);if(!m)return;
+    db.doc('meetings/'+mid).update({tasks:(m.tasks||[]).filter(t=>t.id!==tid),ts:Date.now()}).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
+  if(ds.plmode){ui.plMode=ds.plmode;render();return}
+  if(ds.plp!==undefined){ui.plP=ds.plp;ui.plMode='player';render();return}
+  if(ds.plnew){if(!isMgr())return;ui.plEdit='new';ui.plCopy=ds.plnew==='copy';render();return}
+  if(ds.pledit){if(!isMgr())return;ui.plEdit=ds.pledit;ui.plCopy=false;render();return}
+  if(ds.plcancel){ui.plEdit=null;render();return}
+  if(ds.pldel){if(!isMgr())return;if(ui.plDel!==ds.pldel){ui.plDel=ds.pldel;render();return}ui.plDel=null;db.doc('plans/'+ds.pldel).delete().then(()=>setStatus('✓ התכנון נמחק')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
   if(ds.calp!==undefined){ui.calP=ui.calP===ds.calp||!ds.calp?null:ds.calp;render();return}
   if(ds.evedit){if(!isMgr())return;ui.evEdit=ds.evedit;ui.evDel=null;render();$('ev-title')?.focus();return}
   if(ds.evcancel){ui.evEdit=null;render();return}
@@ -1158,6 +1257,25 @@ $('view').addEventListener('submit',async e=>{
     const big=[...new Set(lines('rb'))],small=[...new Set(lines('rs'))].filter(x=>!big.includes(x)),noFitness=[...new Set(lines('rnf'))];
     pending=false;document.activeElement?.blur();
     try{await db.doc('config/roster').set({big,small,noFitness},{merge:true});setStatus('✓ רשימת השחקנים נשמרה')}catch(err){$('rostererr').textContent='השמירה נכשלה ('+errText(err)+')'}}
+  if(f.id==='mtf'){
+    const date=$('mt-date').value,notes=$('mt-notes').value.trim().slice(0,1500),lines=$('mt-tasks').value.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,60);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){$('mterr').textContent='צריך תאריך לפגישה.';return}
+    const tasks=lines.map((t,i)=>({id:'t'+Date.now().toString(36)+i,text:t.slice(0,200),done:false,doneOn:'',doneBy:''}));
+    pending=false;document.activeElement?.blur();
+    try{await db.collection('meetings').add({date,notes,tasks,ts:Date.now()});ui.mtEdit=null;setStatus('✓ הפגישה נשמרה');render()}catch(err){$('mterr').textContent='השמירה נכשלה ('+errText(err)+')'}
+    return}
+  if(f.classList.contains('taskf')){const mid=f.dataset.m,m=MEET.find(x=>x.id===mid),v=(f.elements.t?.value||'').trim().slice(0,200);if(!m||!v)return;
+    pending=false;
+    try{await db.doc('meetings/'+mid).update({tasks:[...(m.tasks||[]),{id:'t'+Date.now().toString(36),text:v,done:false,doneOn:'',doneBy:''}],ts:Date.now()})}catch(err){setStatus('השמירה נכשלה ('+errText(err)+')',true)}
+    return}
+  if(f.id==='plf'){
+    const date=$('pl-date').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){$('plerr').textContent='צריך תאריך.';return}
+    const items={};f.querySelectorAll('textarea[data-plp]').forEach(t=>{const v=t.value.trim().slice(0,1500);if(v)items[t.dataset.plp]=v});
+    const data={date,items,notes:($('pl-notes')?.value||'').trim().slice(0,1500),ts:Date.now()};
+    pending=false;document.activeElement?.blur();
+    try{if(ui.plEdit&&ui.plEdit!=='new')await db.doc('plans/'+ui.plEdit).set(data);else await db.collection('plans').add(data);
+      ui.plEdit=null;setStatus('✓ התכנון נשמר');render()}catch(err){$('plerr').textContent='השמירה נכשלה ('+errText(err)+')'}
+    return}
   if(f.classList.contains('apptf')){const iid=f.dataset.inj,x=INJ.find(y=>y.id===iid);if(!x)return;
     const g=n=>(f.elements[n]?.value||'').trim(),date=g('date');
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){setStatus('צריך תאריך לתור.',true);return}
