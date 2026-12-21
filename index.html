@@ -67,7 +67,7 @@ main{padding-bottom:64px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px;margin-bottom:22px}
 .cath{grid-column:1/-1;font-size:13px;font-weight:600;color:var(--mute);margin:8px 4px -2px;display:flex;align-items:center;gap:8px}
 .cath::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
-[data-cat=m]{--c:var(--orange)}[data-cat=n]{--c:var(--teal)}[data-cat=e]{--c:var(--indigo)}
+[data-cat=m]{--c:var(--orange)}[data-cat=n]{--c:var(--teal)}[data-cat=e]{--c:var(--indigo)}[data-cat=f]{--c:var(--green)}
 .tile{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;gap:6px 14px;align-items:center;text-align:start;background:var(--card);border:0;border-radius:var(--rl);padding:16px 18px 16px 16px;min-height:96px;position:relative;overflow:hidden}
 .tile::after{content:"";position:absolute;inset-block:0;inset-inline-start:0;width:5px;background:var(--c)}
 .tile:hover{box-shadow:0 6px 20px rgba(0,0,0,.08)}
@@ -173,7 +173,7 @@ li.out select.st{background:var(--nobg);color:var(--no)}
 .ins li::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--blue);margin-top:8px}
 .cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px;margin-bottom:18px}
 .cats .panel{margin:0;border-top:4px solid var(--c)}
-.cats .panel:nth-child(1){--c:var(--orange)}.cats .panel:nth-child(2){--c:var(--teal)}.cats .panel:nth-child(3){--c:var(--indigo)}
+.cats .panel:nth-child(1){--c:var(--orange)}.cats .panel:nth-child(2){--c:var(--teal)}.cats .panel:nth-child(3){--c:var(--indigo)}.cats .panel:nth-child(4){--c:var(--green)}
 .cnum{display:flex;gap:18px;margin-bottom:8px;font-size:12px;color:var(--mute)}
 .cnum b{display:block;font-size:24px;font-weight:700;color:var(--c);letter-spacing:-.02em}
 @media(max-width:560px){.prow{grid-template-columns:minmax(0,1fr) 4.5em}.prow .bwrap{grid-column:1/-1;grid-row:2}}
@@ -411,7 +411,18 @@ function setRoster(r){
 // regular coach for a weekday (0-5) and slot, set by a manager on the permissions screen
 const defCoach=(d,slot)=>String(COACH_DEF[d+'_'+slot]||'').trim();
 const MB={id:'mb',n:'בוקר גדולים',g:'b'},MS={id:'ms',n:'בוקר קטנים',g:'s'},EV={id:'ev',n:'ערב',g:'a'},NS={id:'ns',n:'צהריים קטנים',g:'s'},EB={id:'eb',n:'ערב גדולים',g:'b'};
-const SCHED=[[MS,MB,EV],[MB,EV],[MB,NS,EB],[MB,NS,EB],[MB,EV],[MB]];
+// fitness and strength sessions (the fitness coach's column); group 'a' = everyone when the schedule names no group
+const FS={id:'fs',n:'כושר קטנים',g:'s'},FB={id:'fb',n:'כושר גדולים',g:'b'},HA={id:'ha',n:'חיזוקים',g:'a'},HB={id:'hb',n:'חיזוקים גדולים',g:'b'};
+// one scheduled session: the slot, its hours, and an optional name for that day
+const at=(s,t,n)=>({...s,t,...(n?{n}:{})});
+const SCHED=[
+  [at(MS,'7:10–9:00'),at(MB,'9:15–11:30'),at(HA,'15:00–16:00'),at(FB,'16:00–17:00'),at(EV,'17:00–19:45')],
+  [at(MB,'9:15–11:30'),at(FB,'14:45–16:00','חד״כ גדולים'),at(EV,'16:30–19:00')],
+  [at(FS,'7:30–8:30'),at(MB,'9:15–11:30'),at(HB,'15:00–16:00'),at(NS,'15:15–17:15','טנ״ש קטנים'),at(FB,'16:00–17:00'),at(EB,'17:15–19:30')],
+  [at(MB,'9:15–11:30'),at(NS,'15:15–17:15','טנ״ש קטנים'),at(EB,'17:15–19:30')],
+  [at(FB,'8:00–9:15','חד״כ גדולים'),at(MB,'9:15–11:30'),at(HA,'15:15–16:15'),at(EV,'16:30–19:00')],
+  [at(MB,'9:00–11:00')]
+];
 const DAYN=['ראשון','שני','שלישי','רביעי','חמישי','שישי'];
 const REASONS=['פציעה','ליגה','טיסה לחו״ל','מחלה','מנוחה','אחר'];
 const MAX=10;
@@ -449,6 +460,9 @@ let authState='loading',accessState='loading',authUser=null,myEmail=null,me=null
 let cfg={list:[]},cfgReady=false,rosterReady=false;
 const vis=id=>!allowed||allowed.has(id);
 const isMgr=()=>me?.admin===true;
+// the injuries list is medical information: only managers and people given injuries access may see it
+const canInj=()=>isMgr()||me?.injuries===true;
+let INJ=[],injReady=false;
 const visPlayers=()=>!allowed?GROUPS.a.p:[...new Set(SCHED.flat().filter(x=>allowed.has(x.id)).flatMap(x=>GROUPS[x.g].p))];
 const gated=()=>authState!=='in'||accessState!=='ok'||!me;
 // recompute what this viewer may see; called when the access document changes
@@ -519,11 +533,12 @@ function stopAll(){Object.keys(unsub).forEach(stop)}
 let subKey='';
 // re-subscribe to the data this person may read: everything for a manager, only their groups for a coach
 function resubscribe(){
-  const key=!me?'':me.admin===true?'admin':'coach:'+[...(me.slots||[])].sort().join(',');
+  const key=!me?'':me.admin===true?'admin':'coach:'+[...(me.slots||[])].sort().join(',')+(me.injuries===true?'|inj':'');
   if(key===subKey)return;subKey=key;
-  ['sessions','roster','access'].forEach(stop);sessions={};cfg={list:[]};cfgReady=false;rosterReady=false;setRoster(null);
+  ['sessions','roster','access','injuries'].forEach(stop);sessions={};cfg={list:[]};cfgReady=false;rosterReady=false;setRoster(null);INJ=[];injReady=false;
   if(!me)return;
   subscribeRoster();
+  if(canInj())subscribeInj();
   if(me.admin===true){subscribe(db.collection('sessions'));subscribeCfg()}
   else if((me.slots||[]).length)subscribe(db.collection('sessions').where('slot','in',[...me.slots].slice(0,30)));
   else setStatus('עוד לא שויכו לך קבוצות. פנו לזיו.',true);
@@ -544,10 +559,14 @@ function subscribeRoster(){
   unsub.roster=db.doc('config/roster').onSnapshot(snap=>{setRoster(snap.exists?snap.data():null);rosterReady=true;safeRender()},
     err=>setStatus('לא הצלחתי לטעון את רשימת השחקנים ('+errText(err)+')',true));
 }
+function subscribeInj(){
+  unsub.injuries=db.collection('injuries').onSnapshot(snap=>{INJ=snap.docs.map(d=>({id:d.id,...d.data()}));injReady=true;safeRender()},
+    err=>setStatus('לא הצלחתי לטעון את הפציעות ('+errText(err)+')',true));
+}
 // coaches and their groups, edited by a manager on the permissions screen
 function subscribeCfg(){
   unsub.access=db.collection('access').onSnapshot(snap=>{
-    cfg={list:snap.docs.map(d=>{const x=d.data();return{id:d.id,email:d.id,name:x.name||d.id,slots:[...(x.slots||[])],admin:x.admin===true}}).sort((a,b)=>(b.admin-a.admin)||a.name.localeCompare(b.name,'he'))};
+    cfg={list:snap.docs.map(d=>{const x=d.data();return{id:d.id,email:d.id,name:x.name||d.id,slots:[...(x.slots||[])],admin:x.admin===true,injuries:x.injuries===true}}).sort((a,b)=>(b.admin-a.admin)||a.name.localeCompare(b.name,'he'))};
     cfgReady=true;safeRender();
   },err=>setStatus('לא הצלחתי לטעון את ההרשאות ('+errText(err)+')',true));
 }
@@ -578,16 +597,18 @@ clock:'M12 7v5l3 2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
 lock:'M7 11V7a5 5 0 0 1 10 0v4M5 11h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z',
 out:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
 back:'m9 18 6-6-6-6',fwd:'m15 18-6-6 6-6',down:'m6 9 6 6 6-6',plus:'M12 5v14M5 12h14',x:'M18 6 6 18M6 6l12 12',
-search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',ban:'M4.9 4.9l14.2 14.2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z'};
+search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',ban:'M4.9 4.9l14.2 14.2M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
+f:'M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11',
+inj:'M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z'};
 const ic=(k,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
-const TITLES={home:'דשבורד',rep:'דוחות',perm:'הרשאות מאמנים',gate:'נוכחות באימונים'};
+const TITLES={home:'דשבורד',rep:'דוחות',perm:'הרשאות מאמנים',gate:'נוכחות באימונים',inj:'פציעות'};
 function renderHead(){
   const s=parse(ui.week),e=addDays(s,5),t=todayStr();
   const isDay=typeof ui.tab==='number';
   $('wlabel').textContent=dm(s)+' – '+dm(e)+'.'+e.getFullYear();
   $('ttl').textContent=isDay?'לוח אימונים':TITLES[ui.tab];
   document.body.classList.toggle('is-home',ui.tab==='home');
-  $('weekctl').hidden=!isDay;$('hback').hidden=ui.tab==='home'||ui.tab==='gate'||(!isMgr()&&!ui.sel);
+  $('weekctl').hidden=!isDay;$('hback').hidden=ui.tab==='home'||ui.tab==='gate'||(!isMgr()&&!ui.sel&&ui.tab!=='inj');
   document.querySelector('.eyebrow').textContent=me?.name?'שלום '+me.name+' · אקדמיה לטניס שולחן':'אקדמיה לטניס שולחן · וינגייט';$('hback').setAttribute('aria-label',ui.sel?'חזרה לאימוני היום':'חזרה לדשבורד');
   $('status').hidden=ui.tab==='gate';
   $('tabs').hidden=!isDay;
@@ -600,14 +621,15 @@ function card(d,slot){
   const rc=past?recap(d,slot):null;
   const opts=v=>`<option value=""${!v?' selected':''}>מגיע</option>`+REASONS.map(r=>`<option${v===r?' selected':''}>${r}</option>`).join('');
   const regs=g.p.map(p=>{const v=ses.absent[p]||'',sec=rc&&rc.second.includes(p);
-    return `<li class="p${v?' out':''}"><span class="nm">${esc(p)}${sec?'<span class="tag no">פעם שנייה ברצף</span>':''}</span><span class="pick"><select class="st" data-k="${key}" data-reg="${esc(p)}" aria-label="סטטוס ${esc(p)}">${opts(v)}</select>${ic('down')}</span></li>`}).join('');
+    const inj=injuredOn(p,ymd(addDays(parse(ui.week),d)));
+    return `<li class="p${v?' out':''}"><span class="nm">${esc(p)}${inj?'<span class="tag no">פצוע/ה</span>':''}${sec?'<span class="tag no">פעם שנייה ברצף</span>':''}</span><span class="pick"><select class="st" data-k="${key}" data-reg="${esc(p)}" aria-label="סטטוס ${esc(p)}">${opts(v)}</select>${ic('down')}</span></li>`}).join('');
   const exts=ses.ext.map((e,i)=>`<li class="p${e.st==='out'?' out':''}"><span class="nm">${esc(e.n)}${isReg(e.n)?'<span class="tag">קבוע · תוספת</span>':''}</span><span class="row"><span class="pick"><select class="st" data-k="${key}" data-ext="${i}" aria-label="סטטוס ${esc(e.n)}"><option value="in"${e.st!=='out'?' selected':''}>מגיע</option><option value="out"${e.st==='out'?' selected':''}>לא הגיע</option></select>${ic('down')}</span><button class="rm" data-k="${key}" data-rm="${i}" aria-label="הסרת ${esc(e.n)}">${ic('x')}</button></span></li>`).join('');
   const addOpen=open[key]==='add',canOpen=open[key]==='cancel';
   const sugg=[...new Set([...GROUPS.a.p.filter(p=>!g.p.includes(p)),...allExtNames()])].filter(x=>!ses.ext.some(e=>e.n===x));
   const exIn=ses.ext.filter(e=>e.st!=='out').length;
   return `<article class="card${ses.cancelled?' cancel':''}">
     ${ses.cancelled?`<div class="banner">האימון בוטל${ses.cancelNote?' · '+esc(ses.cancelNote):''}</div>`:''}
-    <div class="chead" data-cat="${catOf(slot.id)}"><i class="dot lg">${ic(catOf(slot.id))}</i><div class="ct"><h2>${slot.n}</h2><div class="grp">יום ${DAYN[d]} ${dm(addDays(parse(ui.week),d))} · ${g.n}</div></div>
+    <div class="chead" data-cat="${catOf(slot.id)}"><i class="dot lg">${ic(catOf(slot.id))}</i><div class="ct"><h2>${slot.n}</h2><div class="grp">יום ${DAYN[d]} ${dm(addDays(parse(ui.week),d))}${slot.t?' · '+slot.t:''} · ${g.n}</div></div>
       <div class="count"><span class="ring" data-cat="${catOf(slot.id)}"><svg viewBox="0 0 60 60" aria-hidden="true"><circle class="tr" cx="30" cy="30" r="24"/><circle class="pr" cx="30" cy="30" r="24" style="--C:150.8;stroke-dasharray:150.8;stroke-dashoffset:${(150.8*(1-Math.min(n,MAX)/MAX)).toFixed(1)}"/></svg><span><b>${n}</b><small>מתוך ${MAX}</small></span></span>
       <div class="chips">${over?`<span class="chip over">חריגה +${n-MAX}</span>`:''}<span class="chip ${par?'even':'odd'}">${par?'זוגי':'אי־זוגי'}</span></div></div></div>
     <div class="meter"><i class="${over?'over':''}" style="width:${Math.min(100,n/MAX*100)}%"></i></div>
@@ -640,7 +662,7 @@ function tile(w,d,slot){
   const C=2*Math.PI*24,off=ses.cancelled?C:C*(1-Math.min(n,MAX)/MAX);
   return `<button class="tile${ses.cancelled?' x':''}" data-cat="${c}" data-sel="${ses.id}" aria-label="${slot.n}, ${ses.cancelled?'בוטל':n+' מתוך '+MAX}, ${st[1]}">
     <i class="dot">${ic(c)}</i>
-    <span class="tt"><b>${slot.n}</b><small>${GROUPS[slot.g].n}${coach?` · ${esc(coach)}${ses.coach?'':' (בד״כ)'}`:''}</small><i class="chip ${st[0]}">${st[1]}</i></span>
+    <span class="tt"><b>${slot.n}</b><small>${slot.t?slot.t+' · ':''}${GROUPS[slot.g].n}${coach?` · ${esc(coach)}${ses.coach?'':' (בד״כ)'}`:''}</small><i class="chip ${st[0]}">${st[1]}</i></span>
     <span class="ring"><svg viewBox="0 0 60 60" aria-hidden="true"><circle class="tr" cx="30" cy="30" r="24"/><circle class="pr" cx="30" cy="30" r="24" style="--C:${C.toFixed(1)};stroke-dasharray:${C.toFixed(1)};stroke-dashoffset:${off.toFixed(1)}"/></svg><span><b>${ses.cancelled?'–':n}</b><small>מתוך ${MAX}</small></span></span>
   </button>`;
 }
@@ -651,12 +673,12 @@ function tilesFor(w,d){
 function renderDay(d){
   const slot=ui.sel&&SCHED[d].find(s=>vis(s.id)&&sid(ui.week,d,s.id)===ui.sel);
   if(slot){$('view').innerHTML=`<div class="one">${card(d,slot)}</div>`;return}
-  $('view').innerHTML=`<div class="tiles">${tilesFor(ui.week,d)}</div>`+(isMgr()?'':`<button class="linkbtn" data-signout="1">יציאה${myEmail?' · '+esc(myEmail):''}</button>`);
+  $('view').innerHTML=(!isMgr()&&canInj()?`<button class="big wide" data-tab="inj" style="margin:0 0 14px"><span>פציעות</span><i class="badge${injActive().length?'':' ok'}">${injActive().length||ic('check')}</i></button>`:'')+`<div class="tiles">${tilesFor(ui.week,d)}</div>`+(isMgr()?'':`<button class="linkbtn" data-signout="1">יציאה${myEmail?' · '+esc(myEmail):''}</button>`);
 }
 // sessions of the current month that already happened (today's only once touched)
 function monthHist(){const t=new Date();return history(ymd(new Date(t.getFullYear(),t.getMonth(),1)))}
 function slotDays(id){return SCHED.map((sl,d)=>sl.some(x=>x.id===id)?"אבגדהו"[d]+"'":null).filter(Boolean).join(', ')}
-const SLOTS=[MS,MB,NS,EV,EB];
+const SLOTS=[MS,MB,NS,EV,EB,FS,FB,HA,HB];
 function forYou(){
   const w=ymd(sunday(new Date())),un=[];
   SCHED.forEach((sl,d)=>{const date=ymd(addDays(parse(w),d));if(date>=todayStr())return;sl.forEach(x=>{if(vis(x.id)&&!sessions[sid(w,d,x.id)])un.push({d,x})})});
@@ -694,6 +716,7 @@ function renderHome(){
     <button class="pill green" data-mark="1">${ic('check')}סימון נוכחות</button>
     <button class="pill blue" data-tab="day">${ic('cal')}לוח השבוע</button>
   </div>
+  ${canInj()?`<button class="big wide" data-tab="inj"><span>פציעות</span><i class="badge${injActive().length?'':' ok'}">${injActive().length||ic('check')}</i></button>`:''}
   ${isMgr()?`<button class="big wide" data-perm="1"><span>הרשאות מאמנים</span><i class="badge blue">${cfg.list.length}</i></button>`:''}
   <h2 class="sec-t">${allowed?'הקבוצות שלי':'קבוצות'}</h2>
   <div class="glist">${mySlots.map((x,k)=>{const v=slotPct(x.id),c=coachOf(x.id);return `<button class="gcard" data-slot="${x.id}" data-cat="${catOf(x.id)}">
@@ -756,7 +779,7 @@ function repStats(){
   return{from,held,canc,heads,reasons,rows,weeks,hist};
 }
 /* ---------- patterns: by time of day, day of week, player ---------- */
-const CATS=[{id:'m',n:'בוקר',s:['mb','ms']},{id:'n',n:'צהריים',s:['ns']},{id:'e',n:'ערב',s:['ev','eb']}];
+const CATS=[{id:'m',n:'בוקר',s:['mb','ms']},{id:'n',n:'צהריים',s:['ns']},{id:'e',n:'ערב',s:['ev','eb']},{id:'f',n:'כושר',s:['fs','fb','ha','hb']}];
 const catOf=slot=>CATS.find(c=>c.s.includes(slot)).id;
 const pc=(a,b)=>b?Math.round(a/b*100):null;
 function patterns(hist){
@@ -839,14 +862,52 @@ async function signIn(){
   catch(e){authState='out';gateErr=friendlyAuthError(e)||'הכניסה נכשלה. נסו שוב.';render()}
 }
 
+/* ---------- injuries: who is injured, since when, until when, and the medical guidance ---------- */
+// an injury counts on a date when it started by then, is not marked healed, and its expected return is not before that date
+function injuredOn(p,date){return canInj()&&INJ.some(i=>i.player===p&&!i.closed&&i.from<=date&&(!i.until||i.until>=date))}
+function injActive(){const t=todayStr();return INJ.filter(i=>!i.closed&&(!i.until||i.until>=t)).sort((a,b)=>(a.until||'9999')<(b.until||'9999')?-1:1)}
+const fmtD=s=>s?dm(parse(s)):'';
+function injSpan(i){
+  const t=todayStr(),from=parse(i.from),days=Math.round((parse(t)-from)/864e5);
+  const left=i.until?Math.round((parse(i.until)-parse(t))/864e5):null;
+  const len=i.until?Math.round((parse(i.until)-from)/864e5)+1:null;
+  return `מ-${fmtD(i.from)}${i.until?` עד ${fmtD(i.until)} (${len} ימים)`:' · תאריך חזרה לא ידוע'}${!i.closed&&days>=0?` · פצוע/ה ${days} ימים`:''}${!i.closed&&left!=null&&left>=0?` · נשארו ${left} ימים`:''}`;
+}
+function renderInj(){
+  if(!canInj()){ui.tab='home';return render()}
+  const act=injActive(),ids=new Set(act.map(i=>i.id)),past=INJ.filter(i=>!ids.has(i.id)).sort((a,b)=>(b.from||'').localeCompare(a.from||''));
+  const players=[...BIG.map(p=>[p,'גדולים']),...SMALL.map(p=>[p,'קטנים'])];
+  const ed=ui.injEdit,cur=ed&&ed!=='new'?INJ.find(i=>i.id===ed):null;
+  const form=`<form class="panel roster" id="injf"><h3>${cur?'עריכת פציעה':'פציעה חדשה'}</h3>
+    <label for="ij-player">שחקן/ית</label><select id="ij-player" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:48px"><option value="">בחרו שחקן/ית</option>${players.map(([p,g])=>`<option value="${esc(p)}"${cur&&cur.player===p?' selected':''}>${esc(p)} · ${g}</option>`).join('')}</select>
+    <label for="ij-what">מה הפציעה</label><input id="ij-what" maxlength="120" value="${esc(cur?.what||'')}" placeholder="למשל: נקע בקרסול ימין" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:48px">
+    <label for="ij-from">מתי נפצע/ה</label><input id="ij-from" type="date" value="${esc(cur?.from||todayStr())}" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:48px">
+    <label for="ij-until">חזרה צפויה (לא חובה)</label><input id="ij-until" type="date" value="${esc(cur?.until||'')}" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:48px">
+    <label for="ij-guide">הנחיות רפואיות</label><textarea id="ij-guide" maxlength="1500" placeholder="למשל: בלי קפיצות, קרח אחרי אימון, רק עבודת ידיים">${esc(cur?.guide||'')}</textarea>
+    <button class="pill blue" type="submit">${ic('check')}שמירה</button><button type="button" class="linkbtn" data-injcancel="1" style="margin-top:6px">ביטול</button><p class="why" id="injerr" role="alert"></p></form>`;
+  const card=(i,on)=>`<div class="panel pc" style="border-inline-start:4px solid ${on?'var(--red)':'var(--line)'}">
+    <div class="pch"><i class="dot" style="--c:${on?'var(--red)':'var(--mute)'}">${ic('inj')}</i><span class="pcn"><b>${esc(i.player)}</b><small style="direction:rtl;text-align:start">${esc(i.what)}</small></span></div>
+    <p class="why" style="margin:0 0 8px">${injSpan(i)}${i.closed?' · החלים/ה':''}</p>
+    ${i.guide?`<div class="recap" style="margin:0 0 10px;white-space:pre-wrap"><b>הנחיות:</b> ${esc(i.guide)}</div>`:''}
+    <div class="chips2"><button class="tbtn" data-injedit="${esc(i.id)}">עריכה</button>${on?`<button class="tbtn" data-injheal="${esc(i.id)}">החלים/ה</button>`:i.closed?`<button class="tbtn" data-injreopen="${esc(i.id)}">עדיין פצוע/ה</button>`:''}<button class="tbtn red" data-injdel="${esc(i.id)}">${ui.injDel===i.id?'למחוק?':'מחיקה'}</button></div></div>`;
+  $('view').innerHTML=`<p class="dateline">רשימה סגורה: רק מי שקיבל הרשאה לפציעות רואה אותה.</p>
+    ${ed?form:`<button class="pill green" data-injedit="new" style="width:100%;margin-bottom:16px">${ic('plus')}הוספת פציעה</button>`}
+    ${!injReady?'<p class="why">טוען…</p>':''}
+    <h2 class="sec-t" style="margin-top:6px">פצועים עכשיו${act.length?` · ${act.length}`:''}</h2>
+    ${act.length?act.map(i=>card(i,true)).join(''):`<div class="panel empty">${ic('check','xl')}<p>אין פצועים כרגע</p></div>`}
+    ${past.length?`<h2 class="sec-t">היסטוריה</h2>${past.map(i=>card(i,false)).join('')}`:''}`;
+}
+
 /* ---------- permissions screen: writes to the access collection (one document per coach, by email) ---------- */
 function renderPerm(){
   if(!isMgr()){ui.tab='home';return renderHome()}
   const card=c=>{const self=c.email===myEmail;return `<div class="panel pc"><div class="pch"><i class="dot" style="--c:var(--cb)">${ic('user')}</i><span class="pcn"><b>${esc(c.name)}</b><small>${esc(c.email)}</small></span>
       ${self?'<span class="why">זה את/ה</span>':`<button class="tbtn red" data-del="${esc(c.id)}">${ui.del===c.id?'למחוק?':'מחיקה'}</button>`}</div>
     <button class="gchip mgr" data-mgr="${esc(c.id)}" aria-pressed="${!!c.admin}" ${self?'disabled title="אי אפשר להוריד לעצמך הרשאת מנהל"':''}>${ic('users')}מנהל/ת · רואה הכול</button>
-    ${c.admin?'':`<p class="why">הקבוצות שהוא/היא רואה:</p>`}
-    ${c.admin?'':`<div class="chips2">${SLOTS.map(x=>`<button class="gchip" data-cat="${catOf(x.id)}" data-toggle="${esc(c.id)}" data-slot2="${x.id}" aria-pressed="${(c.slots||[]).includes(x.id)}">${ic(catOf(x.id))}${x.n}</button>`).join('')}</div>`}</div>`};
+    ${c.admin?'':`<button class="gchip mgr" style="--c:var(--red)" data-injacc="${esc(c.id)}" aria-pressed="${!!c.injuries}">${ic('inj')}רואה פציעות</button>`}
+    ${c.admin?'':`<p class="why">אימוני טניס:</p>`}
+    ${c.admin?'':`<div class="chips2">${SLOTS.filter(x=>catOf(x.id)!=='f').map(x=>`<button class="gchip" data-cat="${catOf(x.id)}" data-toggle="${esc(c.id)}" data-slot2="${x.id}" aria-pressed="${(c.slots||[]).includes(x.id)}">${ic(catOf(x.id))}${x.n}</button>`).join('')}</div>`}
+    ${c.admin?'':`<p class="why">אימוני כושר:</p><div class="chips2">${SLOTS.filter(x=>catOf(x.id)==='f').map(x=>`<button class="gchip" data-cat="f" data-toggle="${esc(c.id)}" data-slot2="${x.id}" aria-pressed="${(c.slots||[]).includes(x.id)}">${ic('f')}${x.n}</button>`).join('')}</div>`}</div>`};
   $('view').innerHTML=`<p class="dateline">כל מאמן נכנס עם חשבון ה-Google שלו ורואה רק את הקבוצות שמסומנות לו. מי שמסומן כמנהל רואה הכול ויכול לשנות הרשאות.</p>
   ${!cfgReady?'<p class="why">טוען…</p>':cfg.list.map(card).join('')}
   <form class="panel addc" id="addc"><h3>הוספת מאמן</h3><input id="cn" placeholder="שם המאמן" autocomplete="off" maxlength="30" aria-label="שם המאמן"><input id="ce" type="email" dir="ltr" placeholder="מייל של המאמן (חשבון Google)" autocomplete="off" maxlength="80" aria-label="מייל של המאמן"><button class="pill green" type="submit">${ic('plus')}הוספה</button><p class="why" id="adderr" role="alert"></p></form>
@@ -865,10 +926,10 @@ function render(){
   if(gated()){ui.tab='gate';ui.sel=null;closeSheet()}
   else if(ui.tab==='gate')ui.tab='home';
   // coaches skip the dashboard, reports and permissions: they land straight on today's sessions in the weekly board
-  if(!gated()&&!isMgr()&&typeof ui.tab!=='number'){ui.week=ymd(sunday(new Date()));ui.tab=Math.min(new Date().getDay(),5);ui.sel=null}
+  if(!gated()&&!isMgr()&&typeof ui.tab!=='number'&&!(ui.tab==='inj'&&canInj())){ui.week=ymd(sunday(new Date()));ui.tab=Math.min(new Date().getDay(),5);ui.sel=null}
   const scr=ui.tab+'|'+ui.week+'|'+(ui.sel||'')+'|'+authState+accessState,fresh=scr!==lastScreen;lastScreen=scr;
   renderHead();
-  if(ui.tab==='gate')renderGate();else if(ui.tab==='perm')renderPerm();
+  if(ui.tab==='gate')renderGate();else if(ui.tab==='perm')renderPerm();else if(ui.tab==='inj')renderInj();
   else if(ui.tab==='home'){ui.week=ymd(sunday(new Date()));renderHome()}else if(ui.tab==='rep')renderRep();else renderDay(ui.tab);
   if(fresh)enter();
 }
@@ -907,6 +968,12 @@ $('view').addEventListener('click',e=>{
   if(ds.perm){ui.tab='perm';ui.del=null;render();scrollTo({top:0});return}
   if(ds.toggle){const c=cfg.list.find(x=>x.id===ds.toggle);if(!c)return;const st=new Set(c.slots||[]);st.has(ds.slot2)?st.delete(ds.slot2):st.add(ds.slot2);
     accessWrite(()=>db.doc('access/'+c.id).update({slots:SLOTS.map(x=>x.id).filter(x=>st.has(x))}));return}
+  if(ds.injacc){const c=cfg.list.find(x=>x.id===ds.injacc);if(!c)return;accessWrite(()=>db.doc('access/'+c.id).update({injuries:!c.injuries}));return}
+  if(ds.injedit){ui.injEdit=ds.injedit;ui.injDel=null;render();$('ij-player')?.focus();return}
+  if(ds.injcancel){ui.injEdit=null;render();return}
+  if(ds.injheal){db.doc('injuries/'+ds.injheal).update({closed:true,closedOn:todayStr(),ts:Date.now()}).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return}
+  if(ds.injreopen){db.doc('injuries/'+ds.injreopen).update({closed:false,ts:Date.now()}).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return}
+  if(ds.injdel){if(ui.injDel!==ds.injdel){ui.injDel=ds.injdel;render();return}ui.injDel=null;db.doc('injuries/'+ds.injdel).delete().then(()=>setStatus('✓ הרשומה נמחקה')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
   if(ds.mgr){const c=cfg.list.find(x=>x.id===ds.mgr);if(!c||c.email===myEmail)return;accessWrite(()=>db.doc('access/'+c.id).update({admin:!c.admin}));return}
   if(ds.del){if(ui.del!==ds.del){ui.del=ds.del;render();return}ui.del=null;if(ds.del===myEmail)return;accessWrite(()=>db.doc('access/'+ds.del).delete(),'✓ המאמן נמחק');return}
   if(ds.foryou){openSheet('בשבילך',forYouHtml());return}
@@ -948,6 +1015,17 @@ $('view').addEventListener('submit',async e=>{
     const big=[...new Set(lines('rb'))],small=[...new Set(lines('rs'))].filter(x=>!big.includes(x));
     pending=false;document.activeElement?.blur();
     try{await db.doc('config/roster').set({big,small},{merge:true});setStatus('✓ רשימת השחקנים נשמרה')}catch(err){$('rostererr').textContent='השמירה נכשלה ('+errText(err)+')'}}
+  if(f.id==='injf'){
+    const player=$('ij-player').value,what=$('ij-what').value.trim().slice(0,120),from=$('ij-from').value,until=$('ij-until').value,guide=$('ij-guide').value.trim().slice(0,1500);
+    if(!player){$('injerr').textContent='צריך לבחור שחקן/ית.';return}
+    if(!what){$('injerr').textContent='צריך לכתוב מה הפציעה.';return}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(from)){$('injerr').textContent='צריך תאריך התחלה.';return}
+    if(until&&until<from){$('injerr').textContent='תאריך החזרה לפני תאריך הפציעה.';return}
+    const data={player,what,from,until:until||'',guide,closed:false,ts:Date.now()};
+    pending=false;document.activeElement?.blur();
+    try{if(ui.injEdit&&ui.injEdit!=='new')await db.doc('injuries/'+ui.injEdit).set(data,{merge:true});else await db.collection('injuries').add(data);
+      ui.injEdit=null;setStatus('✓ הפציעה נשמרה');render()}catch(err){$('injerr').textContent='השמירה נכשלה ('+errText(err)+')'}
+    return}
   if(f.id==='coachf'){const coaches={};f.querySelectorAll('input.dcin').forEach(i=>{const v=i.value.trim().replace(/\s+/g,' ').slice(0,40);if(v)coaches[i.dataset.key]=v});
     pending=false;document.activeElement?.blur();
     try{await db.doc('config/roster').update({coaches});setStatus('✓ המאמנים הקבועים נשמרו')}catch(err){$('coacherr').textContent='השמירה נכשלה ('+errText(err)+')'}}
