@@ -613,13 +613,35 @@ function recap(d,slot){
 }
 
 /* ---------- storage: Cloud Firestore ---------- */
-// Every saved session carries rev, the number of times it was saved. A save is based on the rev the
-// coach saw; inside a transaction it goes through only if the server still has that rev, otherwise
-// someone else saved in between: nothing is merged, the coach sees the new data and marks again.
-// The security rules demand rev+1 as well, so an old copy of the app can't overwrite either.
+// Every saved session carries rev, the number of times it was saved; the security rules demand exactly one
+// more than the stored copy, so an old copy of the app can't save. A save sends only what this coach
+// changed, applied inside a transaction on top of the newest stored copy: when two coaches save close
+// together the later one wins for the same player, and changes to different players are both kept.
 const srvSes={},saveQ={};
-class SaveConflict extends Error{constructor(data){super('conflict');this.data=data}}
+const CONTENT=['absent','present','ext','coach','cancelled','cancelNote','away'];
+// what changed between the copy the coach saw and the one being saved
+function sesChanges(before,after){
+  const ch={set:{},del:[],maps:{}},keys=new Set([...Object.keys(before),...Object.keys(after)]);
+  keys.forEach(k=>{if(k==='rev'||k==='ts'||k==='id')return;
+    if(k==='absent'||k==='present'){const b=before[k]||{},a=after[k]||{},m={};
+      new Set([...Object.keys(b),...Object.keys(a)]).forEach(p=>{if(b[p]!==a[p])m[p]=p in a?a[p]:null});
+      if(Object.keys(m).length)ch.maps[k]=m;return}
+    if(JSON.stringify(before[k])===JSON.stringify(after[k]))return;
+    if(k in after)ch.set[k]=after[k];else ch.del.push(k)});
+  return ch;
+}
+function applyChanges(base,ch,approve){
+  const x=JSON.parse(JSON.stringify(base));
+  Object.entries(ch.maps).forEach(([k,m])=>{const o={...(x[k]||{})};Object.entries(m).forEach(([p,v])=>{if(v===null)delete o[p];else o[p]=v});
+    if(k==='present'&&!Object.keys(o).length)delete x.present;else x[k]=o});
+  Object.assign(x,JSON.parse(JSON.stringify(ch.set)));ch.del.forEach(k=>delete x[k]);
+  // a change to the marking of an approved session makes it a draft again
+  if(!approve&&CONTENT.some(k=>k in ch.set||ch.del.includes(k)||k in ch.maps)){x.completed=false;delete x.completedBy;delete x.completedOn;delete x.roster}
+  if(!x.absent)x.absent={};if(!x.ext)x.ext=[];
+  return x;
+}
 function save(ses,opt={}){
+  const before=JSON.parse(JSON.stringify(sessions[ses.id]||blank(ses.week,ses.day,ses.slot)));
   if(!ses.coach){const dc=defCoach(ses.day,ses.slot);if(dc)ses.coach=dc;else if(me&&me.name)ses.coach=me.name}
   if(opt.approve){
     const slot=SCHED[ses.day].find(x=>x.id===ses.slot);
@@ -628,24 +650,26 @@ function save(ses,opt={}){
     ses.absent={...v.absent};if(v.away)ses.away={...v.away};
     ses.roster=slot?[...slotPlayers(slot)]:[];ses.completed=true;ses.completedBy=me?.name||myEmail||'';ses.completedOn=todayStr();
   }else{
-    // any change makes the session a draft; after approval it needs approval again
     ses.completed=false;delete ses.completedBy;delete ses.completedOn;delete ses.roster;
   }
-  const base=ses.rev||0;ses.rev=base+1;ses.ts=Date.now();
-  const data=JSON.parse(JSON.stringify(ses));sessions[ses.id]=data;render();
+  const ch=sesChanges(before,ses);
+  const local=applyChanges(before,ch,opt.approve);local.rev=(before.rev||0)+1;local.ts=Date.now();
+  sessions[ses.id]=local;render();
   if(!db)return Promise.resolve();
-  const ref=db.doc('sessions/'+ses.id);
+  const ref=db.doc('sessions/'+ses.id);let merged=null,other=false;
   const run=()=>db.runTransaction(async tx=>{
-      const s=await tx.get(ref),cur=s.exists?(s.data().rev||0):0;
-      if(cur!==base||(!s.exists&&base!==0))throw new SaveConflict(s.exists?{...s.data(),id:s.id}:null);
-      tx.set(ref,data);
+      const s=await tx.get(ref),cur=s.exists?{...s.data()}:blank(ses.week,ses.day,ses.slot);
+      other=s.exists&&(cur.rev||0)!==(before.rev||0);
+      merged=applyChanges(cur,ch,opt.approve);merged.id=ses.id;merged.rev=(cur.rev||0)+1;merged.ts=Date.now();
+      if(!merged.completed&&merged.completed!==false)merged.completed=false;
+      tx.set(ref,merged);
     });
   const q=saveQ[ses.id]||{n:0,p:Promise.resolve()};saveQ[ses.id]=q;q.n++;
-  q.p=q.p.then(run).then(()=>{srvSes[ses.id]=data;setStatus(opt.approve?'✓ האימון אושר':'✓ נשמר')},e=>{
-      const back=e instanceof SaveConflict?e.data:srvSes[ses.id];
-      if(back){const x={...back};x.absent={...(x.absent||{})};x.ext=(x.ext||[]).map(z=>({...z}));sessions[ses.id]=x;srvSes[ses.id]=x}else delete sessions[ses.id];
-      if(e instanceof SaveConflict)setStatus('⚠ מאמן אחר עדכן את האימון הזה רגע לפניך. השינוי שלך לא נשמר. מוצגים הנתונים המעודכנים: בדקו וסמנו מחדש.',true);
-      else if(e&&e.code==='unavailable')setStatus('אין חיבור לרשת. השינוי לא נשמר: נסו שוב כשיש קליטה.',true);
+  q.p=q.p.then(run).then(()=>{srvSes[ses.id]=merged;if(!(saveQ[ses.id].n>1))sessions[ses.id]=JSON.parse(JSON.stringify(merged));
+      setStatus((opt.approve?'✓ האימון אושר':'✓ נשמר')+(other?' · כולל עדכון של מאמן אחר מאותו רגע':''))},e=>{
+      const back=srvSes[ses.id];
+      if(back){const x={...back};x.absent={...(x.absent||{})};x.ext=(x.ext||[]).map(z=>({...z}));sessions[ses.id]=x}else delete sessions[ses.id];
+      if(e&&e.code==='unavailable')setStatus('אין חיבור לרשת. השינוי לא נשמר: נסו שוב כשיש קליטה.',true);
       else setStatus('השמירה נכשלה ('+errText(e)+'). ייתכן שאין לך הרשאה לקבוצה הזו, או שהאפליקציה לא מעודכנת: סגרו ופתחו אותה מחדש.',true);
     }).finally(()=>{q.n--;render()});
   return q.p;
@@ -769,7 +793,7 @@ function navigation(){
   if(gated()){$('wnav').innerHTML='';return}
   const items=[['today','home','היום'],['attendance','cal','נוכחות'],['players','users','סגל']];
   if(isMgr())items.push(['reports','chart','דוחות']);
-  const active=ui.tab==='rep'?'reports':ui.sel?'attendance':ui.tab==='home'||typeof ui.tab==='number'?'today':'';
+  const active=ui.tab==='rep'?'reports':ui.sel||ui.navAtt?'attendance':ui.tab==='home'||typeof ui.tab==='number'?'today':'';
   $('wnav').innerHTML='<nav class="wNav" aria-label="ניווט">'+items.map(([k,i,l])=>`<button data-nav="${k}" class="${k===active?'active':''}"${k===active?' aria-current="page"':''}>${ic(i)}${l}</button>`).join('')+'</nav>'
 }
 function renderHead(){
@@ -821,7 +845,7 @@ function card(d,slot){
 }
 function apprRow(ses,d){
   const date=ymd(addDays(parse(ui.week),d)),ap=apprState(ses),s=sessions[ses.id];
-  if(ap==='cancel'||date>todayStr())return '';
+  if(ap==='cancel')return '';
   if(ap==='ok')return `<div class="appr ok">${ic('check')}<span>האימון אושר${s.completedBy?' · '+esc(s.completedBy):''}${s.completedOn?' · '+fmtD(s.completedOn):''}. שינוי יחזיר אותו לטיוטה.</span></div>`;
   const msg=ap==='draft'?'סומן ועוד לא אושר.':ap==='old'?'סומן לפני שהיה אישור אימון. אפשר לאשר עכשיו.':'עוד לא סומן. אם כולם הגיעו, אפשר פשוט לאשר.';
   return `<div class="appr"><span>${msg}</span><button class="big wide" data-confirm-session="${ses.id}" data-approve="${ses.id}">אישור האימון</button></div>`;
@@ -1392,7 +1416,7 @@ function enter(){
 }
 
 /* ---------- events ---------- */
-const onTab=e=>{const b=e.target.closest('[data-tab]');if(!b)return;let v=b.dataset.tab;
+const onTab=e=>{const b=e.target.closest('[data-tab]');if(!b)return;let v=b.dataset.tab;ui.navAtt=false;
   if(v==='day'){if(ui.tab==='home')ui.week=ymd(sunday(new Date()));v=Math.min(new Date().getDay(),5)}
   if(v==='goals'){ui.goP=null;ui.goEdit=null;ui.goDel=null}
   ui.tab=isNaN(+v)?v:+v;ui.sel=null;open={};render();scrollTo({top:0})};
@@ -1421,8 +1445,15 @@ $('wnav').addEventListener('click',e=>{
   const k=e.target.closest('button')?.dataset.nav;if(!k||gated())return;
   if(k==='players'){openSheet('סגל השחקנים',visPlayers().map(p=>`<button class="big wide" data-player="${esc(p)}">${esc(p)}</button>`).join('')||'<p class="why">אין שחקנים</p>');return}
   if(k==='reports'&&!isMgr())return;
-  ui.tab=k==='reports'?'rep':k==='today'&&isMgr()?'home':Math.min(new Date().getDay(),5);
-  ui.week=ymd(sunday(new Date()));ui.sel=null;open={};render();scrollTo({top:0})
+  const now=new Date(),dd=now.getDay(),w=ymd(sunday(now));ui.week=w;ui.sel=null;open={};ui.navAtt=false;
+  if(k==='attendance'){
+    // today's session to mark: the current or next one not approved yet, else the last one; no sessions today opens the week
+    const min=now.getHours()*60+now.getMinutes(),sl=dd<6?SCHED[dd].filter(x=>vis(x.id)&&!getW(w,dd,x).cancelled):[];
+    const openS=x=>sessions[sid(w,dd,x.id)]?.completed!==true;
+    const x=sl.find(v=>tMin(v,1)>min&&openS(v))||sl.find(openS)||sl.at(-1);
+    ui.tab=Math.min(dd,5);if(x)ui.sel=sid(w,dd,x.id);else ui.navAtt=true;
+  }else ui.tab=k==='reports'?'rep':k==='today'&&isMgr()?'home':Math.min(dd,5);
+  render();scrollTo({top:0})
 });
 $('view').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
