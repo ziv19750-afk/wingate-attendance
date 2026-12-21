@@ -144,6 +144,10 @@ li.out select.st{background:var(--nobg);color:var(--no)}
 .board{background:var(--card);border-radius:var(--rl);overflow:hidden}
 .prow{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 4.5em;gap:12px;align-items:center;margin-inline-start:16px;padding:12px 0;padding-inline-end:16px;border-top:.5px solid var(--line)}
 .gh+.prow{border-top:0}
+button.prow{width:calc(100% - 16px);background:none;border-left:0;border-right:0;border-bottom:0;text-align:start;font:inherit;color:inherit;cursor:pointer}
+.gh+button.prow{border-top:0}
+.pnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
+.pnav span{font-size:13px;color:var(--mute);font-weight:600}
 .prow .who b{display:block;font-weight:600}
 .prow .who small,.why{color:var(--mute);font-size:13px}
 .bar{height:8px;background:var(--card2);border-radius:4px;overflow:hidden}
@@ -767,8 +771,17 @@ function playerHtml(p){
   const log=playerLog(p,hist),m=monthHist(),ml=playerLog(p,m),miss={};log.forEach(x=>{if(!x.in)miss[x.why]=(miss[x.why]||0)+1});
   const pAll=pc(log.filter(x=>x.in).length,log.length),pM=pc(ml.filter(x=>x.in).length,ml.length);
   const cats=CATS.map(c=>{const l=log.filter(x=>c.s.includes(x.id.split('_')[2]));return l.length?`<div class="dl"><span>${c.n}</span><span>${pc(l.filter(x=>x.in).length,l.length)}% · ${l.filter(x=>x.in).length}/${l.length}</span></div>`:''}).join('');
-  return `<p class="sh-lead">${BIG.includes(p)?'גדולים':'קטנים'}</p>
-  <div class="tri"><div class="st"><b>${pM??'–'}${pM==null?'':'%'}</b><span>החודש</span></div><div class="st"><b>${pAll??'–'}${pAll==null?'':'%'}</b><span>מההתחלה</span></div><div class="st"><b>${log.filter(x=>!x.in).length}</b><span>היעדרויות</span></div></div>
+  const order=GROUPS.a.p.filter(x=>visPlayers().includes(x)),i=order.indexOf(p),prev=order[(i-1+order.length)%order.length],next=order[(i+1)%order.length];
+  const sp=splitLog(log),spM=splitLog(ml),t=todayStr();
+  const inj=canInj()?INJ.filter(x=>x.player===p&&!x.closed&&x.from<=t&&(!x.until||x.until>=t)):[];
+  const nextAppt=inj.flatMap(x=>(x.appts||[]).filter(a=>a.date>=t)).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')))[0];
+  const evs=(typeof EVENTS!=='undefined'?EVENTS:[]).filter(e=>(e.players||[]).includes(p)&&(e.until||e.from)>=t).sort((a,b)=>a.from.localeCompare(b.from)).slice(0,3);
+  return `${order.length>1&&i>=0?`<div class="pnav"><button class="tbtn" data-player="${esc(prev)}">‹ ${esc(prev)}</button><span>${i+1} מתוך ${order.length}</span><button class="tbtn" data-player="${esc(next)}">${esc(next)} ›</button></div>`:''}
+  <p class="sh-lead">${BIG.includes(p)?'גדולים':'קטנים'} · נוכחות מההתחלה</p>
+  <div class="tri"><div class="st"><b>${pctTxt(sp.t)}</b><span>טנ״ש</span></div><div class="st"><b>${pctTxt(sp.f)}</b><span>כושר</span></div><div class="st"><b>${pctTxt(sp.a)}</b><span>כללי</span></div></div>
+  <p class="why" style="margin:-6px 4px 14px">החודש: טנ״ש ${pctTxt(spM.t)} · כושר ${pctTxt(spM.f)} · כללי ${pctTxt(spM.a)} · ${log.filter(x=>!x.in).length} היעדרויות מההתחלה</p>
+  ${inj.length?`<div class="panel" style="border-inline-start:4px solid var(--red)"><h3>פציעה</h3>${inj.map(x=>`<div class="dl"><span><b>${esc(x.what)}</b></span><span>${injSpan(x)}</span></div>${x.guide?`<p class="why" style="white-space:pre-wrap;margin:4px 0 0">${esc(x.guide)}</p>`:''}`).join('')}${nextAppt?`<p class="why" style="margin:8px 0 0"><b>תור קרוב:</b> ${esc(nextAppt.kind)} · ${fmtD(nextAppt.date)}${nextAppt.time?' '+esc(nextAppt.time):''}${nextAppt.where?' · '+esc(nextAppt.where):''}</p>`:''}</div>`:''}
+  ${evs.length?`<div class="panel"><h3>תחרויות ומחנות קרובים</h3>${evs.map(e=>`<div class="dl"><span><b>${esc(e.title)}</b> · ${evReason(e)}</span><span>${fmtD(e.from)}${(e.until||e.from)!==e.from?'–'+fmtD(e.until):''}</span></div>${e.goals?`<p class="why" style="white-space:pre-wrap;margin:2px 0 6px"><b>יעדים:</b> ${esc(e.goals)}</p>`:''}`).join('')}</div>`:''}
   <div class="panel"><h3>8 האימונים האחרונים</h3><div class="strip lg">${log.slice(-8).map(x=>`<i class="${x.in?'':'a'}" title="${esc(x.date+(x.why?' · '+x.why:''))}"></i>`).join('')||'<span class="why">אין עדיין אימונים</span>'}</div></div>
   ${cats?`<div class="panel"><h3>לפי זמן אימון</h3>${cats}</div>`:''}
   ${Object.keys(miss).length?`<div class="panel"><h3>למה חסר/ה</h3><div class="reasons">${Object.entries(miss).map(([k,v])=>`<span>${esc(k)} · ${v}</span>`).join('')}</div></div>`:''}`;
@@ -780,12 +793,17 @@ function slotTarget(id){const w=ymd(sunday(new Date())),t=new Date().getDay();
 
 function prow(r,strip){
   const pc=r.had?Math.round(r.att/r.had*100):0,why=Object.entries(r.miss).map(([k,v])=>k+(v>1?' ×'+v:'')).join(' · ');
-  return `<div class="prow"><div class="who"><b>${esc(r.p)}</b><small>${r.att} מתוך ${r.had}${r.extra?` · +${r.extra} תוספת`:''}</small></div>
+  return `<button class="prow" data-player="${esc(r.p)}"><div class="who"><b>${esc(r.p)}</b><small>${r.att} מתוך ${r.had}${r.extra?` · +${r.extra} תוספת`:''}</small>${r.sp?`<small>טנ״ש ${pctTxt(r.sp.t)} · כושר ${pctTxt(r.sp.f)}</small>`:''}</div>
     <div class="bwrap"><div class="bar" role="img" aria-label="${r.att} מתוך ${r.had}">${r.had?`<i class="${pc<60?'lo':''}" style="width:${pc}%"></i>`:''}</div>
     ${strip?`<div class="strip" role="img" aria-label="8 האימונים האחרונים">${strip.map(x=>`<i class="${x.in?'':'a'}" title="${esc(x.date+(x.why?' · '+x.why:''))}"></i>`).join('')}</div>`:''}
     ${why?`<div class="why">חסר: ${esc(why)}</div>`:''}${r.upcoming?`<div class="why">עוד ${r.upcoming} אימונים השבוע</div>`:''}</div>
-    <div class="pct">${r.had?pc+'%':'–'}<small>${r.att}/${r.had}</small></div></div>`;
+    <div class="pct">${r.had?pc+'%':'–'}<small>${r.att}/${r.had}</small></div></button>`;
 }
+// attendance split: tennis sessions vs fitness sessions, from a player's log or a list of held sessions
+const isFitId=id=>catOf(String(id).split('_')[2])==='f';
+function splitLog(log){const t=log.filter(x=>!isFitId(x.id)),f=log.filter(x=>isFitId(x.id)),n=l=>l.filter(x=>x.in).length;
+  return{t:{had:t.length,att:n(t)},f:{had:f.length,att:n(f)},a:{had:log.length,att:n(log)}}}
+const pctTxt=o=>o.had?Math.round(o.att/o.had*100)+'%':'–';
 function seasonStart(){const t=new Date();return ymd(new Date(t.getMonth()>=8?t.getFullYear():t.getFullYear()-1,8,1))}
 function repStats(){
   const from=ui.range==='season'?seasonStart():ymd(addDays(sunday(new Date()),-7*((ui.range==='week'?1:ui.range)-1)));
@@ -795,13 +813,17 @@ function repStats(){
   const rows=visPlayers().map(p=>{
     const log=playerLog(p,hist),miss={};log.forEach(x=>{if(!x.in)miss[x.why]=(miss[x.why]||0)+1});
     let extra=0;hist.forEach(h=>{if(!h.ses.cancelled&&!slotPlayers(h.slot).includes(p)&&h.ses.ext.some(e=>e.n===p&&e.st!=='out'))extra++});
-    return{p,big:BIG.includes(p),had:log.length,att:log.filter(x=>x.in).length,miss,extra,strip:log.slice(-8)};
+    return{p,big:BIG.includes(p),had:log.length,att:log.filter(x=>x.in).length,miss,extra,strip:log.slice(-8),sp:splitLog(log)};
   }).sort((a,b)=>(a.had?a.att/a.had:2)-(b.had?b.att/b.had:2));
   // weekly % of regulars present, last 8 weeks
   const weeks=Array.from({length:8},(_,i)=>{const w=ymd(addDays(sunday(new Date()),-7*(7-i)));let had=0,att=0;
     history(w).filter(h=>h.w===w&&!h.ses.cancelled).forEach(h=>slotPlayers(h.slot).forEach(p=>{had++;if(!h.ses.absent[p])att++}));
     return{w,pct:had?Math.round(att/had*100):null}});
-  return{from,held,canc,heads,reasons,rows,weeks,hist};
+  // team totals for the range, tennis and fitness apart
+  const tot={t:{had:0,att:0},f:{had:0,att:0},a:{had:0,att:0}};
+  hist.forEach(h=>{if(h.ses.cancelled)return;const k=isFitId(h.ses.id||h.slot.id+'')||catOf(h.slot.id)==='f'?'f':'t';
+    slotPlayers(h.slot).forEach(p=>{const ok=!h.ses.absent[p];tot[k].had++;tot.a.had++;if(ok){tot[k].att++;tot.a.att++}})});
+  return{from,held,canc,heads,reasons,rows,weeks,hist,tot};
 }
 /* ---------- patterns: by time of day, day of week, player ---------- */
 const CATS=[{id:'m',n:'בוקר',s:['mb','ms']},{id:'n',n:'צהריים',s:['ns']},{id:'e',n:'ערב',s:['ev','eb']},{id:'f',n:'כושר',s:['fs','fb','ha','hb']}];
@@ -847,10 +869,17 @@ function renderRep(){
   const rs=Object.entries(s.reasons).sort((a,b)=>b[1]-a[1]);
   $('view').innerHTML=`<div class="sumhead"><div class="seg" role="group" aria-label="טווח זמן">${seg}</div></div>
     ${s.held+s.canc?`<p class="dateline">${s.held} אימונים התקיימו${s.canc?` · ${s.canc} בוטלו`:''}</p>
+    <h2 class="sec-t" style="margin-top:4px">סיכום נוכחות</h2>
+    <div class="tri">
+      <div class="st"><b>${pctTxt(s.tot.t)}</b><span>אימוני טנ״ש</span><small class="why" style="display:block">${s.tot.t.att}/${s.tot.t.had}</small></div>
+      <div class="st"><b>${pctTxt(s.tot.f)}</b><span>אימוני כושר</span><small class="why" style="display:block">${s.tot.f.att}/${s.tot.f.had}</small></div>
+      <div class="st"><b>${pctTxt(s.tot.a)}</b><span>כללי</span><small class="why" style="display:block">${s.tot.a.att}/${s.tot.a.had}</small></div>
+    </div>
+    ${s.rows.length?`<button class="big wide" data-player="${esc(GROUPS.a.p.find(p=>visPlayers().includes(p))||s.rows[0].p)}" style="margin:0 0 16px"><span>מעבר שחקן-שחקן</span><i class="bi">${ic('user')}</i></button>`:''}
     ${patternsHtml(s.hist)}${coachHtml(s.hist)}
     <div class="panel"><h3>נוכחות קבועים לפי שבוע</h3><div class="weeks" role="img" aria-label="אחוז נוכחות בכל אחד מ-8 השבועות האחרונים">${s.weeks.map(w=>`<div><b>${w.pct===null?'–':w.pct+'%'}</b><i style="height:${w.pct||0}%"></i>${dm(parse(w.w))}</div>`).join('')}</div></div>
     ${rs.length?`<div class="panel"><h3>למה חסרו</h3><div class="reasons">${rs.map(([k,v])=>`<span>${esc(k)} · ${v}</span>`).join('')}</div></div>`:''}
-    <div class="board"><div class="gh">כל השחקנים · הנמוכים קודם</div>${s.rows.map(r=>prow(r,r.strip)).join('')}</div>
+    <div class="board"><div class="gh">כל השחקנים · הנמוכים קודם · לחיצה על שחקן פותחת את המצב שלו</div>${s.rows.map(r=>prow(r,r.strip)).join('')}</div>
     <p class="note">כל ריבוע הוא אימון של הקבוצה של השחקן: מלא = הגיע, ריק = לא הגיע. נספרים רק אימונים שמועדם עד היום ושלא בוטלו.</p>`
     :`<div class="empty">עוד אין אימונים בטווח הזה.</div>`}`;
 }
@@ -927,12 +956,14 @@ function renderCal(){
     <label for="ev-until">עד תאריך</label><input id="ev-until" type="date" value="${esc(cur?.until||'')}" style="${inp}">
     <label>מי משתתף</label><div class="chips2" style="margin-bottom:6px"><button type="button" class="tbtn" data-evall="1">כולם</button><button type="button" class="tbtn" data-evall="0">אף אחד</button></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px">${GROUPS.a.p.map(p=>`<label style="display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:500;color:var(--ink);background:var(--card2);border-radius:10px;padding:8px 10px"><input type="checkbox" name="evp" value="${esc(p)}"${sel.has(p)?' checked':''} style="width:20px;height:20px;accent-color:${pColor(p)}"><i style="width:10px;height:10px;border-radius:50%;background:${pColor(p)}"></i>${esc(p)}</label>`).join('')}</div>
+    <label for="ev-goals">יעדים לתחרות (לא חובה)</label><textarea id="ev-goals" maxlength="800" placeholder="למשל: להגיע לרבע גמר, לשפר אחוזי הגשה ראשונה" style="min-height:80px">${esc(cur?.goals||'')}</textarea>
     <label for="ev-notes">הערות (לא חובה)</label><textarea id="ev-notes" maxlength="600" style="min-height:80px">${esc(cur?.notes||'')}</textarea>
     <button class="pill blue" type="submit">${ic('check')}שמירה</button><button type="button" class="linkbtn" data-evcancel="1" style="margin-top:6px">ביטול</button><p class="why" id="everr" role="alert"></p></form>`;
   const byMonth={};evs.forEach(e=>{const k=e.from.slice(0,7);(byMonth[k]=byMonth[k]||[]).push(e)});
   const card=e=>`<div class="panel pc"><div class="pch"><i class="dot" style="--c:${e.where==='abroad'?'var(--cb)':'var(--cg)'}">${ic(e.kind==='camp'?'users':'chart')}</i><span class="pcn"><b>${esc(e.title)}</b><small style="direction:rtl;text-align:start">${EVK[e.kind]||''} · ${EVW[e.where]||''}${e.loc?' · '+esc(e.loc):''}</small></span></div>
     <p class="why" style="margin:0 0 8px">${fmtD(e.from)}${(e.until||e.from)!==e.from?' – '+fmtD(e.until):''} · ${evDays(e)} ימים</p>
     <div class="chips2" style="margin:0 0 8px">${(e.players||[]).map(p=>`<span class="chip" style="background:${pColor(p)}22;color:var(--ink);box-shadow:inset 0 0 0 1.5px ${pColor(p)}">${esc(p)}</span>`).join('')}</div>
+    ${e.goals?`<div class="recap" style="margin:0 0 8px;white-space:pre-wrap;box-shadow:inset 3px 0 0 var(--cb)"><b>יעדים:</b> ${esc(e.goals)}</div>`:''}
     ${e.notes?`<div class="recap" style="margin:0 0 8px;white-space:pre-wrap">${esc(e.notes)}</div>`:''}
     ${isMgr()?`<div class="chips2"><button class="tbtn" data-evedit="${esc(e.id)}">עריכה</button><button class="tbtn red" data-evdel="${esc(e.id)}">${ui.evDel===e.id?'למחוק?':'מחיקה'}</button></div>`:''}</div>`;
   const MF=['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
@@ -952,6 +983,23 @@ function injSpan(i){
   const len=i.until?Math.round((parse(i.until)-from)/864e5)+1:null;
   return `מ-${fmtD(i.from)}${i.until?` עד ${fmtD(i.until)} (${len} ימים)`:' · תאריך חזרה לא ידוע'}${!i.closed&&days>=0?` · פצוע/ה ${days} ימים`:''}${!i.closed&&left!=null&&left>=0?` · נשארו ${left} ימים`:''}`;
 }
+const APPT_KINDS=['רופא','פיזיותרפיה','בדיקה / צילום','אחר'];
+// an injury's appointments: upcoming ones listed, a small form to add one, past ones counted
+function apptsHtml(i){
+  const t=todayStr(),list=(i.appts||[]).slice().sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||''))),up=list.filter(a=>a.date>=t),past=list.length-up.length;
+  const inp='font-size:16px;padding:8px 10px;border:0;border-radius:10px;background:var(--card);min-height:44px;flex:1 1 130px';
+  return `<div class="recap" style="margin:0 0 10px"><b>תורים</b>
+    ${up.length?up.map(a=>`<div class="dl"><span>${esc(a.kind)}${a.where?' · '+esc(a.where):''}${a.note?` <span class="why">· ${esc(a.note)}</span>`:''}</span><span style="display:flex;align-items:center;gap:6px">${a.date===t?'היום':fmtD(a.date)}${a.time?' '+esc(a.time):''}<button class="rm" style="width:32px;height:32px" data-apptdel="${esc(i.id)}|${esc(a.id)}" aria-label="מחיקת התור">${ic('x')}</button></span></div>`).join(''):'<p class="why" style="margin:4px 0">אין תורים קרובים.</p>'}
+    ${past?`<p class="why" style="margin:4px 0 0">${past} תורים שעברו</p>`:''}
+    ${ui.apptFor===i.id?`<form class="apptf" data-inj="${esc(i.id)}" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
+      <select name="kind" style="${inp}">${APPT_KINDS.map(k=>`<option>${k}</option>`).join('')}</select>
+      <input name="date" type="date" value="${t}" style="${inp}" aria-label="תאריך">
+      <input name="time" type="time" style="${inp}" aria-label="שעה">
+      <input name="where" maxlength="60" placeholder="איפה (לא חובה)" style="${inp}">
+      <input name="note" maxlength="120" placeholder="הערה (לא חובה)" style="${inp}">
+      <button class="btn" type="submit">שמירת התור</button><button class="btn ghost" type="button" data-apptcancel="1">ביטול</button></form>`
+    :`<button class="tbtn" data-apptadd="${esc(i.id)}" style="margin-top:6px">${ic('plus')} הוספת תור</button>`}</div>`;
+}
 function renderInj(){
   if(!canInj()){ui.tab='home';return render()}
   const act=injActive(),ids=new Set(act.map(i=>i.id)),past=INJ.filter(i=>!ids.has(i.id)).sort((a,b)=>(b.from||'').localeCompare(a.from||''));
@@ -968,9 +1016,12 @@ function renderInj(){
     <div class="pch"><i class="dot" style="--c:${on?'var(--red)':'var(--mute)'}">${ic('inj')}</i><span class="pcn"><b>${esc(i.player)}</b><small style="direction:rtl;text-align:start">${esc(i.what)}</small></span></div>
     <p class="why" style="margin:0 0 8px">${injSpan(i)}${i.closed?' · החלים/ה':''}</p>
     ${i.guide?`<div class="recap" style="margin:0 0 10px;white-space:pre-wrap"><b>הנחיות:</b> ${esc(i.guide)}</div>`:''}
+    ${apptsHtml(i)}
     <div class="chips2"><button class="tbtn" data-injedit="${esc(i.id)}">עריכה</button>${on?`<button class="tbtn" data-injheal="${esc(i.id)}">החלים/ה</button>`:i.closed?`<button class="tbtn" data-injreopen="${esc(i.id)}">עדיין פצוע/ה</button>`:''}<button class="tbtn red" data-injdel="${esc(i.id)}">${ui.injDel===i.id?'למחוק?':'מחיקה'}</button></div></div>`;
+  const t=todayStr(),soon=INJ.flatMap(x=>(x.appts||[]).filter(a=>a.date>=t).map(a=>({...a,player:x.player}))).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
   $('view').innerHTML=`<p class="dateline">רשימה סגורה: רק מי שקיבל הרשאה לפציעות רואה אותה.</p>
     ${ed?form:`<button class="pill green" data-injedit="new" style="width:100%;margin-bottom:16px">${ic('plus')}הוספת פציעה</button>`}
+    ${soon.length?`<div class="panel"><h3>תורים קרובים</h3>${soon.map(a=>`<div class="dl"><span><b>${esc(a.player)}</b> · ${esc(a.kind)}${a.where?' · '+esc(a.where):''}</span><span>${a.date===t?'היום':fmtD(a.date)}${a.time?' '+esc(a.time):''}</span></div>`).join('')}</div>`:''}
     ${!injReady?'<p class="why">טוען…</p>':''}
     <h2 class="sec-t" style="margin-top:6px">פצועים עכשיו${act.length?` · ${act.length}`:''}</h2>
     ${act.length?act.map(i=>card(i,true)).join(''):`<div class="panel empty">${ic('check','xl')}<p>אין פצועים כרגע</p></div>`}
@@ -1057,6 +1108,10 @@ $('view').addEventListener('click',e=>{
   if(ds.evall){document.querySelectorAll('#evf input[name=evp]').forEach(i=>i.checked=ds.evall==='1');return}
   if(ds.evdel){if(!isMgr())return;if(ui.evDel!==ds.evdel){ui.evDel=ds.evdel;render();return}ui.evDel=null;db.doc('events/'+ds.evdel).delete().then(()=>setStatus('✓ האירוע נמחק')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
   if(ds.injacc){const c=cfg.list.find(x=>x.id===ds.injacc);if(!c)return;accessWrite(()=>db.doc('access/'+c.id).update({injuries:!c.injuries}));return}
+  if(ds.apptadd){ui.apptFor=ds.apptadd;render();return}
+  if(ds.apptcancel){ui.apptFor=null;render();return}
+  if(ds.apptdel){const[iid,aid]=ds.apptdel.split('|');const x=INJ.find(y=>y.id===iid);if(!x)return;
+    db.doc('injuries/'+iid).update({appts:(x.appts||[]).filter(a=>a.id!==aid),ts:Date.now()}).then(()=>setStatus('✓ התור נמחק')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
   if(ds.injedit){ui.injEdit=ds.injedit;ui.injDel=null;render();$('ij-player')?.focus();return}
   if(ds.injcancel){ui.injEdit=null;render();return}
   if(ds.injheal){db.doc('injuries/'+ds.injheal).update({closed:true,closedOn:todayStr(),ts:Date.now()}).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return}
@@ -1103,14 +1158,21 @@ $('view').addEventListener('submit',async e=>{
     const big=[...new Set(lines('rb'))],small=[...new Set(lines('rs'))].filter(x=>!big.includes(x)),noFitness=[...new Set(lines('rnf'))];
     pending=false;document.activeElement?.blur();
     try{await db.doc('config/roster').set({big,small,noFitness},{merge:true});setStatus('✓ רשימת השחקנים נשמרה')}catch(err){$('rostererr').textContent='השמירה נכשלה ('+errText(err)+')'}}
+  if(f.classList.contains('apptf')){const iid=f.dataset.inj,x=INJ.find(y=>y.id===iid);if(!x)return;
+    const g=n=>(f.elements[n]?.value||'').trim(),date=g('date');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){setStatus('צריך תאריך לתור.',true);return}
+    const a={id:'a'+Date.now().toString(36),kind:g('kind')||'אחר',date,time:g('time').slice(0,5),where:g('where').slice(0,60),note:g('note').slice(0,120)};
+    pending=false;document.activeElement?.blur();
+    try{await db.doc('injuries/'+iid).update({appts:[...(x.appts||[]),a],ts:Date.now()});ui.apptFor=null;setStatus('✓ התור נשמר');render()}catch(err){setStatus('שמירת התור נכשלה ('+errText(err)+')',true)}
+    return}
   if(f.id==='evf'){
-    const title=$('ev-title').value.trim().slice(0,80),kind=$('ev-kind').value,where=$('ev-where').value,loc=$('ev-loc').value.trim().slice(0,80),from=$('ev-from').value,until=$('ev-until').value||$('ev-from').value,notes=$('ev-notes').value.trim().slice(0,600);
+    const title=$('ev-title').value.trim().slice(0,80),kind=$('ev-kind').value,where=$('ev-where').value,loc=$('ev-loc').value.trim().slice(0,80),from=$('ev-from').value,until=$('ev-until').value||$('ev-from').value,notes=$('ev-notes').value.trim().slice(0,600),goals=$('ev-goals').value.trim().slice(0,800);
     const players=[...f.querySelectorAll('input[name=evp]:checked')].map(i=>i.value);
     if(!title){$('everr').textContent='צריך שם לאירוע.';return}
     if(!/^\d{4}-\d{2}-\d{2}$/.test(from)){$('everr').textContent='צריך תאריך התחלה.';return}
     if(until<from){$('everr').textContent='תאריך הסיום לפני ההתחלה.';return}
     if(!players.length){$('everr').textContent='צריך לסמן לפחות שחקן/ית אחד/ת.';return}
-    const data={title,kind,where,loc,from,until,players,notes,ts:Date.now()};
+    const data={title,kind,where,loc,from,until,players,notes,goals,ts:Date.now()};
     pending=false;document.activeElement?.blur();
     try{if(ui.evEdit&&ui.evEdit!=='new')await db.doc('events/'+ui.evEdit).set(data);else await db.collection('events').add(data);
       ui.evEdit=null;setStatus('✓ האירוע נשמר');render()}catch(err){$('everr').textContent='השמירה נכשלה ('+errText(err)+')'}
