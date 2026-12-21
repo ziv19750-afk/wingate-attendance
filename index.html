@@ -263,6 +263,7 @@ header .logo{display:block}
 .big{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:0;border-radius:22px;padding:18px 20px;min-height:72px;font-size:19px;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.06)}
 .badge{display:grid;place-items:center;min-width:40px;height:40px;padding:0 8px;border-radius:999px;background:var(--sand);color:var(--sandt);font-style:normal;font-size:16px;font-weight:700}
 .badge.ok{background:var(--cgl);color:var(--cgt)}
+.badge.inj{display:inline-flex;align-items:center;gap:6px;background:#FDE8E8;color:#D92D20}
 .badge .ic,.bi .ic{width:22px;height:22px}
 .bi{color:var(--cb);font-style:normal;display:grid}
 .search{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:22px;padding:0 18px;min-height:60px;margin-bottom:16px;box-shadow:inset 0 0 0 1.5px var(--line)}
@@ -763,7 +764,7 @@ function renderHome(){
   <button class="big wide" data-tab="meet"><span>ישיבת מעטפת</span><i class="badge${openTasks().length?'':' ok'}">${openTasks().length||ic('check')}</i></button>
   <button class="big wide" data-tab="plan"><span>תכנון דו שבועי</span><i class="bi">${ic('list')}</i></button>
   <button class="big wide" data-tab="cal"><span>לוח תחרויות</span><i class="badge blue">${calUpcoming().length||ic('cal')}</i></button>
-  ${canInj()?`<button class="big wide" data-tab="inj"><span>פציעות</span><i class="badge${injActive().length?'':' ok'}">${injActive().length||ic('check')}</i></button>`:''}
+  ${canInj()?`<button class="big wide" data-tab="inj"><span>פציעות</span><i class="badge inj">${ic('inj')}${injActive().length?`<span>${injActive().length}</span>`:''}</i></button>`:''}
   ${isMgr()?`<button class="big wide" data-perm="1"><span>הרשאות מאמנים</span><i class="badge blue">${cfg.list.length}</i></button>`:''}
   <h2 class="sec-t">${allowed?'הקבוצות שלי':'קבוצות'}</h2>
   <div class="glist">${mySlots.map((x,k)=>{const v=slotPct(x.id),c=coachOf(x.id);return `<button class="gcard" data-slot="${x.id}" data-cat="${catOf(x.id)}">
