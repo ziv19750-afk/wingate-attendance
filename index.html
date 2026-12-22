@@ -671,11 +671,27 @@ const CONTENT=['absent','present','ext','coach','cancelled','cancelNote','away']
 function sesChanges(before,after){
   const ch={set:{},del:[],maps:{}},keys=new Set([...Object.keys(before),...Object.keys(after)]);
   keys.forEach(k=>{if(k==='rev'||k==='ts'||k==='id')return;
-    if(k==='absent'||k==='present'){const b=before[k]||{},a=after[k]||{},m={};
-      new Set([...Object.keys(b),...Object.keys(a)]).forEach(p=>{if(b[p]!==a[p])m[p]=p in a?a[p]:null});
-      if(Object.keys(m).length)ch.maps[k]=m;return}
+    if(k==='absent'||k==='present')return;
     if(JSON.stringify(before[k])===JSON.stringify(after[k]))return;
     if(k in after)ch.set[k]=after[k];else ch.del.push(k)});
+
+  // One mark per player. Send both halves, including a deletion for the
+  // opposite mark even if it only appeared on the server after our read.
+  const entries=m=>new Map(Object.entries(m||{}));
+  const oldAbs=entries(before.absent),oldHere=entries(before.present);
+  const abs=entries(after.absent),here=entries(after.present);
+  const players=new Set([...oldAbs.keys(),...oldHere.keys(),...abs.keys(),...here.keys()]);
+  const absent=Object.create(null),present=Object.create(null);
+  players.forEach(p=>{
+    const reason=abs.get(p),mark=here.get(p);
+    const changedReason=reason!==oldAbs.get(p),changedMark=mark!==oldHere.get(p);
+    if(!changedReason&&!changedMark)return;
+    // For inconsistent input prefer the edited side, then the absence reason as in tally().
+    const isAbsent=reason&&(!mark||changedReason);
+    absent[p]=isAbsent?reason:null;
+    present[p]=isAbsent?null:(mark??null);
+  });
+  if(Object.keys(absent).length)ch.maps={absent,present};
   return ch;
 }
 function applyChanges(base,ch,approve){
