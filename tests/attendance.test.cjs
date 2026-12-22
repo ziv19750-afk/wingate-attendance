@@ -25,6 +25,7 @@ const makeClient = new Function('db','EVENTS','players',`
   const slotPlayers=()=>players,defCoach=()=>'',render=()=>{},errText=e=>e.code;
   const status=[],setStatus=(text,error)=>status.push({text,error});
   ${definitions}
+  sessionOnline=rosterOnline=eventsOnline=true;
   return {sesChanges,applyChanges,save,blank,sessions,srvSes,tally,status};
 `);
 const A='בדיקה א', B='בדיקה ב', C='בדיקה ג', YES=true, NO='אחר', ILL='מחלה', CLEAR=null;
@@ -173,4 +174,12 @@ test('simulated permission denial rolls back optimistic marking',async()=>{
   db.runTransaction=async()=>{throw Object.assign(new Error('simulated'),{code:'permission-denied'})};
   const c=client(db);seed(c,s);await c.save(edit(s,A,YES));
   assert.deepEqual(db.data,s);assert.deepEqual(c.sessions[s.id],s);assert.equal(c.status.at(-1).error,true);
+});
+test('duplicate guests and roster overlap count once without changing saved records',()=>{
+  const c=client(), s={...fresh(),completed:true,roster:[A,B,A],absent:{[B]:ILL},
+    ext:[{n:A},{n:C},{n:' '+C+' '},{n:'Guest',st:'out'},{n:'Guest',st:'out'}]};
+  const snapshot=structuredClone(s);
+  c.sessions[s.id]=s;
+  assert.deepEqual(c.tally(s,{}),{total:4,here:2,absent:2,left:0});
+  assert.deepEqual(s,snapshot);
 });
