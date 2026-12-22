@@ -923,8 +923,8 @@ function spotlight(w,d,slots){
   const open_=v=>sessions[sid(w,d,v.id)]?.completed!==true;
   const x=slots.find(v=>tMin(v,1)>min&&open_(v))||slots.find(open_)||slots.at(-1);
   if(!x)return greet+'<p class="why">אין אימונים היום</p>';
-  const s=getW(w,d,x),t=tally(s,x),others=slots.filter(v=>v!==x);
-  return greet+`<section class="wHero"><div><strong>${esc(x.n)}</strong><bdi dir="ltr">${x.t||''}</bdi><small>${sesLabel(s.id)}</small></div>${dial(t.total?100*t.here/t.total:0,t.here+'/'+t.total)}</section>${numbers(t)}<button class="wCta" data-sel="${s.id}">סימון נוכחות</button>${others.length?'<h3>אימונים נוספים היום</h3>':''}${others.map(v=>`<button class="wNext" data-sel="${sid(w,d,v.id)}"><span>${esc(v.n)}<bdi dir="ltr">${v.t||''}</bdi></span><small>${sesLabel(sid(w,d,v.id))}</small>‹</button>`).join('')}<br>`
+  const s=getW(w,d,x),t=tally(s,x);
+  return greet+`<section class="wHero"><div><strong>${esc(x.n)}</strong><bdi dir="ltr">${x.t||''}</bdi><small>${sesLabel(s.id)}</small></div>${dial(t.total?100*t.here/t.total:0,t.here+'/'+t.total)}</section>${numbers(t)}<button class="wCta" data-sel="${s.id}">סימון נוכחות</button><br>`
 }
 // bottom bar: today, attendance, players, and reports for managers
 function navigation(){
