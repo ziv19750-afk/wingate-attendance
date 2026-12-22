@@ -64,6 +64,7 @@ main{padding-bottom:64px}
 .kpi span{font-size:13px;color:var(--mute);font-weight:500}
 .hh{font-size:22px;letter-spacing:-.02em;margin:4px 2px 12px}
 
+.moreHead{margin:26px 4px 12px;font-size:20px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px;margin-bottom:22px}
 .cath{grid-column:1/-1;font-size:13px;font-weight:600;color:var(--mute);margin:8px 4px -2px;display:flex;align-items:center;gap:8px}
 .cath::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
@@ -1017,7 +1018,7 @@ function tilesFor(w,d){
 }
 function renderDay(d){
   const slot=ui.sel&&SCHED[d].find(s=>vis(s.id)&&sid(ui.week,d,s.id)===ui.sel);
-  if(slot){$('view').innerHTML=`<div class="one">${card(d,slot)}</div>`;return}
+  if(slot){const more=SCHED[d].filter(s=>vis(s.id)&&s.id!==slot.id);const isT=d===new Date().getDay()&&ui.week===ymd(sunday(new Date()));$('view').innerHTML=`<div class="one">${card(d,slot)}</div>`+(more.length?`<h3 class="moreHead">${isT?'עוד אימונים היום':'עוד אימונים ביום '+DAYN[d]}</h3><div class="tiles">${more.map(s=>tile(ui.week,d,s)).join('')}</div>`:'');return}
   // coaches: the sessions to mark come first; the competitions board and injuries sit below them as smaller links
   const extras=isMgr()?'':`<div class="xlinks"><button class="xlink" data-tab="cal">${ic('cal')}<span>לוח תחרויות</span>${calUpcoming().length?`<i>${calUpcoming().length}</i>`:''}</button>${canInj()?`<button class="xlink" data-tab="inj">${ic('inj')}<span>פציעות</span>${injActive().length?`<i class="no">${injActive().length}</i>`:''}</button>`:''}${canMeet()?`<button class="xlink" data-tab="meet">${ic('check')}<span>ישיבת מעטפת</span>${openTasks().length?`<i>${openTasks().length}</i>`:''}</button>`:''}${canPlan()?`<button class="xlink" data-tab="plan">${ic('list')}<span>תכנון דו שבועי</span></button>`:''}${canGoals()?`<button class="xlink" data-tab="goals">${ic('goal')}<span>מטרות</span>${goalsDue().length?`<i>${goalsDue().length}</i>`:''}</button>`:''}</div>`;
   const isToday=d===new Date().getDay()&&ui.week===ymd(sunday(new Date()));
