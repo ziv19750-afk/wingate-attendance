@@ -1022,13 +1022,13 @@ function renderDay(d){
   // coaches: the sessions to mark come first; the competitions board and injuries sit below them as smaller links
   const extras=isMgr()?'':`<div class="xlinks"><button class="xlink" data-tab="cal">${ic('cal')}<span>לוח תחרויות</span>${calUpcoming().length?`<i>${calUpcoming().length}</i>`:''}</button>${canInj()?`<button class="xlink" data-tab="inj">${ic('inj')}<span>פציעות</span>${injActive().length?`<i class="no">${injActive().length}</i>`:''}</button>`:''}${canMeet()?`<button class="xlink" data-tab="meet">${ic('check')}<span>ישיבת מעטפת</span>${openTasks().length?`<i>${openTasks().length}</i>`:''}</button>`:''}${canPlan()?`<button class="xlink" data-tab="plan">${ic('list')}<span>תכנון דו שבועי</span></button>`:''}${canGoals()?`<button class="xlink" data-tab="goals">${ic('goal')}<span>מטרות</span>${goalsDue().length?`<i>${goalsDue().length}</i>`:''}</button>`:''}</div>`;
   const isToday=d===new Date().getDay()&&ui.week===ymd(sunday(new Date()));
-  $('view').innerHTML=(!isMgr()&&isToday?spotlight(ui.week,d,SCHED[d].filter(x=>vis(x.id)&&!getS(d,x).cancelled)):'')+`<div class="tiles">${tilesFor(ui.week,d)}</div>`+extras+(isMgr()?'':`<button class="linkbtn" data-signout="1">יציאה${myEmail?' · '+esc(myEmail):''}</button>`);
+  $('view').innerHTML=(!isMgr()&&isToday?spotlight(ui.week,d,SCHED[d].filter(x=>vis(x.id)&&!getS(d,x).cancelled))+coachTodo():'')+`<div class="tiles">${tilesFor(ui.week,d)}</div>`+extras+(isMgr()?'':`<button class="linkbtn" data-signout="1">יציאה${myEmail?' · '+esc(myEmail):''}</button>`);
 }
 // sessions of the current month that already happened (today's only once touched)
 function monthHist(){const t=new Date();return history(ymd(new Date(t.getFullYear(),t.getMonth(),1))).filter(reportable)}
 function slotDays(id){return SCHED.map((sl,d)=>sl.some(x=>x.id===id)?"אבגדהו"[d]+"'":null).filter(Boolean).join(', ')}
 const SLOTS=[MS,MB,NS,EV,EB,FS,FB,HA,HB];
-function forYou(){
+function forYou(){const t=todayStr(),from=ymd(addDays(new Date(),-7)),f0=firstWeek(),un=[],w1=ymd(sunday(new Date()));[ymd(addDays(parse(w1),-7)),w1].forEach(w=>{if(w<f0&&w!==w1)return;SCHED.forEach((sl,d)=>{const date=ymd(addDays(parse(w),d));if(date>=t||date<from)return;sl.forEach(x=>{const st=vis(x.id)?apprState(getW(w,d,x)):'';if(st==='draft'||st==='none')un.push({w,d,x,date,st})})})});return{al:alerts(),un}}function weekDone(){const w=ymd(sunday(new Date())),t=todayStr(),now=new Date(),min=now.getHours()*60+now.getMinutes();let all=0,ok=0;SCHED.forEach((sl,d)=>{const date=ymd(addDays(parse(w),d));if(date>t)return;sl.forEach(x=>{if(!vis(x.id))return;const st=apprState(getW(w,d,x));if(st==='cancel')return;if(date===t&&st!=='ok'&&tMin(x,1)>min)return;all++;if(st==='ok')ok++})});return{all,ok}}function coachTodo(){const f=forYou(),wd=weekDone();let h='';if(wd.all){const full=wd.ok===wd.all;h+=`<section class="panel wkdone" aria-label="המילוי שלי השבוע"><div class="dl" style="align-items:center"><b>${full?'כל הכבוד! הכול מדווח השבוע ✓':'השבוע דיווחת ואישרת '+wd.ok+' מתוך '+wd.all+' אימונים'}</b><span class="why">${Math.round(wd.ok/wd.all*100)}%</span></div><div class="bar" style="margin:8px 0 0"><i style="width:${Math.round(wd.ok/wd.all*100)}%"></i></div></section>`}if(f.un.length)h+=`<section class="panel pendq" aria-label="ממתין לדיווח שלך"><h3>ממתין לדיווח שלך · ${f.un.length}</h3><div class="group">${f.un.map(u=>`<button class="lrow" data-sel="${sid(u.w,u.d,u.x.id)}" data-cat="${catOf(u.x.id)}"><i class="dot" style="--c:var(--${u.st==='draft'?'orange':'red'})">${ic(catOf(u.x.id))}</i><span><b>${u.x.n}</b><small>יום ${DAYN[u.d]} ${dm(parse(u.date))} · ${u.st==='draft'?'טיוטה, צריך לאשר':'עוד לא דווח'}</small></span>${ic('fwd','chev')}</button>`).join('')}</div></section>`;return h}function forYouOld(){
   const w=ymd(sunday(new Date())),un=[];
   SCHED.forEach((sl,d)=>{const date=ymd(addDays(parse(w),d));if(date>=todayStr())return;sl.forEach(x=>{if(vis(x.id)&&['draft','none'].includes(apprState(getW(w,d,x))))un.push({d,x})})});
   return{al:alerts(),un};
@@ -1085,7 +1085,7 @@ function closeSheet(){const sh=$('sheet');if(sh.hidden)return;sh.classList.remov
 function forYouHtml(){
   const f=forYou();if(!f.al.length&&!f.un.length)return `<p class="empty">${ic('check','xl')}<br>הכול מסודר. אין משהו שמחכה לך.</p>`;
   return `${f.al.length?`<h3 class="sh-h">שחקנים שדורשים תשומת לב</h3><div class="group">${f.al.map(a=>`<button class="lrow" data-player="${esc(a.p)}"><i class="dot" style="--c:var(--${a.c==='no'?'red':'orange'})">${ic('alert')}</i><span><b>${esc(a.p)}</b><small>${a.t}${a.why?' · '+esc(a.why):''}</small></span>${ic('fwd','chev')}</button>`).join('')}</div>`:''}
-  ${f.un.length?`<h3 class="sh-h">אימונים שממתינים לדיווח או לאישור</h3><div class="group">${f.un.map(u=>`<button class="lrow" data-sel="${sid(ymd(sunday(new Date())),u.d,u.x.id)}" data-cat="${catOf(u.x.id)}"><i class="dot">${ic(catOf(u.x.id))}</i><span><b>${u.x.n}</b><small>יום ${DAYN[u.d]}</small></span>${ic('fwd','chev')}</button>`).join('')}</div>`:''}`;
+  ${f.un.length?`<h3 class="sh-h">אימונים שממתינים לדיווח או לאישור</h3><div class="group">${f.un.map(u=>`<button class="lrow" data-sel="${sid(u.w,u.d,u.x.id)}" data-cat="${catOf(u.x.id)}"><i class="dot">${ic(catOf(u.x.id))}</i><span><b>${u.x.n}</b><small>יום ${DAYN[u.d]} ${dm(parse(u.date))}${u.st==='draft'?' · טיוטה':''}</small></span>${ic('fwd','chev')}</button>`).join('')}</div>`:''}`;
 }
 function playerHtml(p){
   const hist=history().filter(reportable),reg=isReg(p);
@@ -1731,7 +1731,7 @@ $('view').addEventListener('submit',async e=>{
     return}
   if(f.classList.contains('taskf')){const mid=f.dataset.m,m=MEET.find(x=>x.id===mid),v=(f.elements.t?.value||'').trim().slice(0,200);if(!m||!v)return;
     pending=false;
-    const task={id:db.collection('meetings').doc().id,text:v,done:false,doneOn:'',doneBy:''};
+    document.activeElement?.blur();const task={id:db.collection('meetings').doc().id,text:v,done:false,doneOn:'',doneBy:''};
     try{await editItems('meetings/'+mid,'tasks',rows=>[...rows,task])}catch(err){setStatus('השמירה נכשלה ('+errText(err)+')',true)}
     return}
   if(f.id==='gof'){if(!canGoals())return;
