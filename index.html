@@ -723,7 +723,7 @@ let authState='loading',accessState='loading',authUser=null,myEmail=null,me=null
 let cfg={list:[]},cfgReady=false,rosterReady=false;
 const vis=id=>!allowed||allowed.has(id);
 const isMgr=()=>me?.admin===true;
-// the injuries list is medical information: only managers and people given injuries access may see it
+/* access log: one line per sensitive action (who, what, which part). The server stamps the time; nobody can change or delete a line; only managers read it. */ const auditDone=new Set(); function audit(op,col,doc,n){try{if(!db||!myEmail||accessState!=='ok')return;const d={by:myEmail,at:firebase.firestore.FieldValue.serverTimestamp(),op,col:String(col).slice(0,20)};if(doc)d.doc=String(doc).slice(0,120);if(Number.isInteger(n))d.n=n;db.collection('audit').add(d).catch(()=>{})}catch(e){}} function auditOnce(op,col){const k=op+'|'+col;if(auditDone.has(k))return;auditDone.add(k);audit(op,col)} // the injuries list is medical information: only managers and people given injuries access may see it
 const canInj=()=>isMgr()||me?.injuries===true;
 // support meeting and fortnightly plan: managers, and people given that section in their access entry
 const canMeet=()=>isMgr()||me?.meetings===true,canPlan=()=>isMgr()||me?.plans===true,canGoals=()=>isMgr()||me?.goals===true,canEvents=()=>isMgr()||me?.events===true;
@@ -810,7 +810,7 @@ function syncLabel(){
   if(Object.values(saveQ).some(q=>q.n))return setStatus('שומר נוכחות…');
   setStatus('✓ האימונים, הסגל ולוח התחרויות מסונכרנים');
 }
-const confirmedSnapshot=s=>!s.metadata?.fromCache&&!s.metadata?.hasPendingWrites;
+/* closing the page while attendance is still being saved asks for confirmation */ globalThis.addEventListener?.('beforeunload',e=>{if(Object.values(saveQ).some(q=>q.n)){e.preventDefault();e.returnValue=''}}); const confirmedSnapshot=s=>!s.metadata?.fromCache&&!s.metadata?.hasPendingWrites;
 
 const CONTENT=['absent','present','ext','coach','cancelled','cancelNote','away'];
 // what changed between the copy the coach saw and the one being saved
@@ -980,8 +980,8 @@ function subscribeCfg(){
     cfgReady=true;safeRender();
   },err=>setStatus('לא הצלחתי לטעון את ההרשאות ('+errText(err)+')',true));
 }
-async function accessWrite(fn,okMsg){
-  try{await fn();if(okMsg)setStatus(okMsg)}catch(e){setStatus('שמירת ההרשאות נכשלה ('+errText(e)+')',true)}
+async function accessWrite(fn,okMsg,op,who){
+  try{await fn();if(op)audit(op,'access',who);if(okMsg)setStatus(okMsg)}catch(e){setStatus('שמירת ההרשאות נכשלה ('+errText(e)+')',true)}
 }
 function safeRender(){
   const a=document.activeElement;
@@ -1197,7 +1197,7 @@ function forYouHtml(){
   return `${f.al.length?`<h3 class="sh-h">שחקנים שדורשים תשומת לב</h3><div class="group">${f.al.map(a=>`<button class="lrow" data-player="${esc(a.p)}"><i class="dot" style="--c:var(--${a.c==='no'?'red':'orange'})">${ic('alert')}</i><span><b>${esc(a.p)}</b><small>${a.t}${a.why?' · '+esc(a.why):''}</small></span>${ic('fwd','chev')}</button>`).join('')}</div>`:''}
   ${f.un.length?`<h3 class="sh-h">אימונים שממתינים לדיווח או לאישור</h3><div class="group">${f.un.map(u=>`<button class="lrow" data-sel="${sid(u.w,u.d,u.x.id)}" data-cat="${catOf(u.x.id)}"><i class="dot">${ic(catOf(u.x.id))}</i><span><b>${u.x.n}</b><small>יום ${DAYN[u.d]} ${dm(parse(u.date))}${u.st==='draft'?' · טיוטה':''}</small></span>${ic('fwd','chev')}</button>`).join('')}</div>`:''}`;
 }
-function planLines(v){return String(v||'').split(String.fromCharCode(10)).map(l=>l.trim()).filter(Boolean).map(l=>l[0]==='*'?`<b>${esc(l.slice(1).trim())}</b>`:esc(l)).join('<br>')}function taskFor(txt,p){const tokenize=s=>String(s||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[],words=tokenize(txt),names=[...new Set(GROUPS.a.p)],rows=names.map(name=>({name,tokens:tokenize(name)})).filter(r=>r.tokens.length),pref='ולבהמשכ',matchesFirst=(w,t)=>w===t||(w.length===t.length+1&&pref.includes(w[0])&&w.slice(1)===t),hits=[];for(const row of rows){if(row.tokens.length<2)continue;for(let i=0;i+row.tokens.length<=words.length;i++){if(matchesFirst(words[i],row.tokens[0])&&row.tokens.slice(1).every((t,j)=>words[i+j+1]===t))hits.push({name:row.name,start:i,end:i+row.tokens.length})}}const full=[...new Set(hits.filter(h=>!hits.some(k=>k.name!==h.name&&k.start<=h.start&&k.end>=h.end&&(k.end-k.start)>(h.end-h.start))).map(h=>h.name))];if(full.length)return full.length===1&&full[0]===p;const candidates=new Set(),owners=new Map();for(const row of rows)for(const t of new Set(row.tokens.filter(t=>t.length>1))){if(!owners.has(t))owners.set(t,new Set());owners.get(t).add(row.name)}for(const w of words){for(const [t,ns] of owners){if(matchesFirst(w,t)){if(ns.size!==1)return false;for(const n of ns)candidates.add(n)}}}return candidates.size===1&&candidates.has(p)}function playerMore(p){const t=todayStr(),none=x=>`<p class="why" style="margin:4px 0 0">${x}</p>`,sec=(title,body,red)=>`<div class="panel"${red?' style="border-inline-start:4px solid var(--red)"':''}><h3>${title}</h3>${body}</div>`;let h='';if(canPlan()){const pl=PLANS.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0],v=pl?.items?.[p];h+=sec('תכנון דו שבועי'+(pl?' · '+fmtD(pl.date):''),v?`<div style="line-height:1.6">${planLines(v)}</div>`:none(pl?'אין לו/ה חלק בתכנון האחרון.':'עדיין אין תכנון.'))}if(canInj()){const mine=INJ.filter(x=>x.player===p).sort((a,b)=>(b.from||'').localeCompare(a.from||'')),act=mine.filter(x=>!x.closed&&(!x.until||x.until>=t)),old=mine.filter(x=>!act.includes(x)),na=act.flatMap(x=>(x.appts||[]).filter(a=>a.date>=t)).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')))[0];h+=sec('פציעות',(act.map(x=>`<div class="dl"><span><b>${esc(x.what)}</b></span><span>${injSpan(x)}</span></div>${x.guide?`<p class="why" style="white-space:pre-wrap;margin:4px 0 8px">${esc(x.guide)}</p>`:''}`).join('')+(na?`<p class="why" style="margin:6px 0"><b>תור קרוב:</b> ${esc(na.kind)} · ${fmtD(na.date)}${na.time?' '+esc(na.time):''}${na.where?' · '+esc(na.where):''}</p>`:'')+(old.length?`<p class="why" style="margin:8px 0 2px"><b>${old.length} פציעות קודמות:</b></p>${old.slice(0,3).map(x=>`<div class="dl"><span>${esc(x.what)}</span><span class="why">${fmtD(x.from)}${x.closedOn||x.until?'–'+fmtD(x.closedOn||x.until):''}</span></div>`).join('')}`:''))||none('אין פציעות רשומות.'),act.length)}if(canMeet()){const gaps=openTasks().filter(x=>taskFor(x.text,p)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));h+=sec('פערים להשלמה מישיבת המעטפת',gaps.length?gaps.map(x=>`<div class="dl"><span>${esc(x.text)}</span><span class="why">מפגישה ${fmtD(x.date)}</span></div>`).join(''):none('אין פערים פתוחים.'))}if(canGoals()){const g=goalCur(p),its=g?.items||[];h+=sec('מטרות'+(g&&GSTAGE[g.stage]?' · '+GSTAGE[g.stage]:''),its.length?its.map(it=>{const st=GSTAT[it.status||'open']||GSTAT.open;return `<div class="dl"><span><span class="gdom" style="--c:${GDCOL[it.domain]||'var(--cb)'}">${esc(it.domain||'')}</span>${esc(it.text)}${it.check?` <span class="why">· בדיקה ${gDate(it.check)}</span>`:''}</span><span style="color:${st[1]};font-weight:700">${st[0]}</span></div>`}).join(''):none('אין מטרות לתקופה הנוכחית.'))}const evs=EVENTS.filter(e=>(e.players||[]).includes(p)&&(e.until||e.from)>=t).sort((a,b)=>a.from.localeCompare(b.from));h+=sec('תחרויות ומחנות מתוכננים',evs.length?[['abroad','בחו״ל'],['home','בארץ']].map(([k,l])=>{const xs=evs.filter(e=>(e.where==='abroad')===(k==='abroad'));return xs.length?`<p class="sh-h" style="margin:8px 0 4px">${l}</p>${xs.map(e=>`<div class="dl"><span><b>${esc(e.title)}</b> · ${EVK[e.kind]||'תחרות'}${e.loc?' · '+esc(e.loc):''}</span><span>${fmtD(e.from)}${(e.until||e.from)!==e.from?'–'+fmtD(e.until):''}</span></div>${e.goals?`<p class="why" style="white-space:pre-wrap;margin:2px 0 6px"><b>יעדים:</b> ${esc(e.goals)}</p>`:''}`).join('')}`:''}).join(''):none('אין תחרויות או מחנות מתוכננים.'));return h}function playerHtml(p){
+function planLines(v){return String(v||'').split(String.fromCharCode(10)).map(l=>l.trim()).filter(Boolean).map(l=>l[0]==='*'?`<b>${esc(l.slice(1).trim())}</b>`:esc(l)).join('<br>')}function taskFor(txt,p){const tokenize=s=>String(s||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[],words=tokenize(txt),names=[...new Set(GROUPS.a.p)],rows=names.map(name=>({name,tokens:tokenize(name)})).filter(r=>r.tokens.length),pref='ולבהמשכ',matchesFirst=(w,t)=>w===t||(w.length===t.length+1&&pref.includes(w[0])&&w.slice(1)===t),hits=[];for(const row of rows){if(row.tokens.length<2)continue;for(let i=0;i+row.tokens.length<=words.length;i++){if(matchesFirst(words[i],row.tokens[0])&&row.tokens.slice(1).every((t,j)=>words[i+j+1]===t))hits.push({name:row.name,start:i,end:i+row.tokens.length})}}const full=[...new Set(hits.filter(h=>!hits.some(k=>k.name!==h.name&&k.start<=h.start&&k.end>=h.end&&(k.end-k.start)>(h.end-h.start))).map(h=>h.name))];if(full.length)return full.length===1&&full[0]===p;const candidates=new Set(),owners=new Map();for(const row of rows)for(const t of new Set(row.tokens.filter(t=>t.length>1))){if(!owners.has(t))owners.set(t,new Set());owners.get(t).add(row.name)}for(const w of words){for(const [t,ns] of owners){if(matchesFirst(w,t)){if(ns.size!==1)return false;for(const n of ns)candidates.add(n)}}}return candidates.size===1&&candidates.has(p)}function playerMore(p){const t=todayStr(),none=x=>`<p class="why" style="margin:4px 0 0">${x}</p>`,sec=(title,body,red)=>`<div class="panel"${red?' style="border-inline-start:4px solid var(--red)"':''}><h3>${title}</h3>${body}</div>`;let h='';if(canPlan()){const pl=PLANS.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0],v=pl?.items?.[p];h+=sec('תכנון דו שבועי'+(pl?' · '+fmtD(pl.date):''),v?`<div style="line-height:1.6">${planLines(v)}</div>`:none(pl?'אין לו/ה חלק בתכנון האחרון.':'עדיין אין תכנון.'))}if(canInj()){auditOnce('view','injuries');const mine=INJ.filter(x=>x.player===p).sort((a,b)=>(b.from||'').localeCompare(a.from||'')),act=mine.filter(x=>!x.closed&&(!x.until||x.until>=t)),old=mine.filter(x=>!act.includes(x)),na=act.flatMap(x=>(x.appts||[]).filter(a=>a.date>=t)).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')))[0];h+=sec('פציעות',(act.map(x=>`<div class="dl"><span><b>${esc(x.what)}</b></span><span>${injSpan(x)}</span></div>${x.guide?`<p class="why" style="white-space:pre-wrap;margin:4px 0 8px">${esc(x.guide)}</p>`:''}`).join('')+(na?`<p class="why" style="margin:6px 0"><b>תור קרוב:</b> ${esc(na.kind)} · ${fmtD(na.date)}${na.time?' '+esc(na.time):''}${na.where?' · '+esc(na.where):''}</p>`:'')+(old.length?`<p class="why" style="margin:8px 0 2px"><b>${old.length} פציעות קודמות:</b></p>${old.slice(0,3).map(x=>`<div class="dl"><span>${esc(x.what)}</span><span class="why">${fmtD(x.from)}${x.closedOn||x.until?'–'+fmtD(x.closedOn||x.until):''}</span></div>`).join('')}`:''))||none('אין פציעות רשומות.'),act.length)}if(canMeet()){const gaps=openTasks().filter(x=>taskFor(x.text,p)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));h+=sec('פערים להשלמה מישיבת המעטפת',gaps.length?gaps.map(x=>`<div class="dl"><span>${esc(x.text)}</span><span class="why">מפגישה ${fmtD(x.date)}</span></div>`).join(''):none('אין פערים פתוחים.'))}if(canGoals()){const g=goalCur(p),its=g?.items||[];h+=sec('מטרות'+(g&&GSTAGE[g.stage]?' · '+GSTAGE[g.stage]:''),its.length?its.map(it=>{const st=GSTAT[it.status||'open']||GSTAT.open;return `<div class="dl"><span><span class="gdom" style="--c:${GDCOL[it.domain]||'var(--cb)'}">${esc(it.domain||'')}</span>${esc(it.text)}${it.check?` <span class="why">· בדיקה ${gDate(it.check)}</span>`:''}</span><span style="color:${st[1]};font-weight:700">${st[0]}</span></div>`}).join(''):none('אין מטרות לתקופה הנוכחית.'))}const evs=EVENTS.filter(e=>(e.players||[]).includes(p)&&(e.until||e.from)>=t).sort((a,b)=>a.from.localeCompare(b.from));h+=sec('תחרויות ומחנות מתוכננים',evs.length?[['abroad','בחו״ל'],['home','בארץ']].map(([k,l])=>{const xs=evs.filter(e=>(e.where==='abroad')===(k==='abroad'));return xs.length?`<p class="sh-h" style="margin:8px 0 4px">${l}</p>${xs.map(e=>`<div class="dl"><span><b>${esc(e.title)}</b> · ${EVK[e.kind]||'תחרות'}${e.loc?' · '+esc(e.loc):''}</span><span>${fmtD(e.from)}${(e.until||e.from)!==e.from?'–'+fmtD(e.until):''}</span></div>${e.goals?`<p class="why" style="white-space:pre-wrap;margin:2px 0 6px"><b>יעדים:</b> ${esc(e.goals)}</p>`:''}`).join('')}`:''}).join(''):none('אין תחרויות או מחנות מתוכננים.'));return h}function playerHtml(p){
   const hist=history().filter(reportable),reg=isReg(p);
   if(!reg){let n=0;hist.forEach(h=>{if(h.ses.ext.some(e=>e.n===p&&e.st!=='out'))n++});return `<p class="sh-lead">אקסטרני · הגיע/ה ל-${n} אימונים</p>`}
   const log=playerLog(p,hist),m=monthHist(),ml=playerLog(p,m),miss={};log.forEach(x=>{if(!x.in)miss[x.why]=(miss[x.why]||0)+1});
@@ -1605,7 +1605,7 @@ function apptsHtml(i){
 }
 function renderInj(){
   if(!canInj()){ui.tab='home';return render()}
-  const act=injActive(),ids=new Set(act.map(i=>i.id)),past=INJ.filter(i=>!ids.has(i.id)).sort((a,b)=>(b.from||'').localeCompare(a.from||''));
+auditOnce('view','injuries');   const act=injActive(),ids=new Set(act.map(i=>i.id)),past=INJ.filter(i=>!ids.has(i.id)).sort((a,b)=>(b.from||'').localeCompare(a.from||''));
   const players=[...BIG.map(p=>[p,'גדולים']),...SMALL.map(p=>[p,'קטנים'])];
   const ed=ui.injEdit,cur=ed&&ed!=='new'?INJ.find(i=>i.id===ed):null;
   const form=`<form class="panel roster" id="injf"><h3>${cur?'עריכת פציעה':'פציעה חדשה'}</h3>
@@ -1657,7 +1657,7 @@ function renderPerm(){
     ${SCHED.map((sl,d)=>sl.map(x=>`<label for="dc-${d}-${x.id}">יום ${DAYN[d]} · ${x.n}</label><input class="dcin" id="dc-${d}-${x.id}" data-key="${d}_${x.id}" value="${esc(defCoach(d,x.id))}" maxlength="40" autocomplete="off" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:44px">`).join('')).join('')}
     <button class="pill blue" type="submit">${ic('check')}שמירת המאמנים הקבועים</button><p class="why" id="coacherr" role="alert"></p></form>
   <div class="panel roster"><h3>גיבוי נתונים</h3><p class="why">מוריד למחשב או לטלפון קובץ עם כל הנתונים: נוכחות, שחקנים, הרשאות, פציעות, תחרויות, ישיבות, תכנונים ומטרות. הקובץ כולל פרטים אישיים ורפואיים: שמרו אותו רק אצלכם ואל תעלו אותו ל-GitHub או לצ׳אט.</p>
-    <button class="pill blue" type="button" data-backup="1">${ic('dl')}הורדת קובץ גיבוי</button><p class="why" id="backupmsg" role="status"></p></div>`;
+<label class="why" for="bk-p1">סיסמה לקובץ (לפחות 10 תווים). בלעדיה אי אפשר לפתוח את הגיבוי, גם לא אנחנו: שמרו אותה בנפרד מהקובץ.</label> <input id="bk-p1" type="password" autocomplete="new-password" placeholder="סיסמה לקובץ" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:44px;margin:6px 0"> <input id="bk-p2" type="password" autocomplete="new-password" placeholder="שוב את אותה סיסמה" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:44px;margin:0 0 8px"> <button class="pill blue" type="button" data-backup="1">${ic('dl')}הורדת קובץ גיבוי מוצפן</button><p class="why" id="backupmsg" role="status">${esc(ui.bkMsg||'')}</p></div> <div class="panel roster"><h3>שחזור מגיבוי</h3><p class="why">בוחרים קובץ גיבוי ומקלידים את הסיסמה שלו. קודם מוצג מה יש בקובץ. השחזור מוסיף רק רשומות שחסרות עכשיו ולא דורס שום דבר קיים.</p> <input id="rs-file" type="file" accept=".wgb,.json,application/json" style="margin:6px 0"> <input id="rs-pass" type="password" autocomplete="off" placeholder="סיסמת הקובץ" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:44px;margin:0 0 8px"> <button class="pill blue" type="button" data-rscheck="1">${ic('check')}בדיקת הקובץ</button><div id="rsmsg" role="status">${ui.rsHtml||''}</div></div> <div class="panel roster"><h3>יומן גישה</h3><p class="why">מי נכנס, מי צפה בפציעות ומי שינה פציעות, הרשאות או הוריד גיבוי. השורות נשמרות עם שעת השרת ואי אפשר לשנות או למחוק אותן.</p> <button class="pill blue" type="button" data-auditload="1">${ic('list')}הצגת 200 הפעולות האחרונות</button><div id="auditlist" role="status">${ui.auditHtml||''}</div></div>`;
 }
 
 
@@ -1725,11 +1725,11 @@ $('wnav').addEventListener('click',e=>{
 $('view').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
   if(ds.signin){signIn();return}
-  if(ds.signout){auth&&auth.signOut();return}
+  if(ds.signout){if(Object.values(saveQ).some(q=>q.n)){setStatus('יש נוכחות שעוד נשמרת. חכו שתופיע ההודעה שהכול מסונכרן, ורק אז התנתקו.',true);return}auth&&auth.signOut();return}
   if(ds.perm){ui.tab='perm';ui.del=null;render();scrollTo({top:0});return}
   if(ds.toggle){const c=cfg.list.find(x=>x.id===ds.toggle);if(!c)return;const st=new Set(c.slots||[]);st.has(ds.slot2)?st.delete(ds.slot2):st.add(ds.slot2);
-    accessWrite(()=>db.doc('access/'+c.id).update({slots:SLOTS.map(x=>x.id).filter(x=>st.has(x))}));return}
-  if(ds.flag){const c=cfg.list.find(x=>x.id===ds.who);if(!c||!['meetings','plans','goals','events'].includes(ds.flag))return;accessWrite(()=>db.doc('access/'+c.id).update({[ds.flag]:!c[ds.flag]}));return}
+    accessWrite(()=>db.doc('access/'+c.id).update({slots:SLOTS.map(x=>x.id).filter(x=>st.has(x))}),'','update',c.id);return}
+  if(ds.flag){const c=cfg.list.find(x=>x.id===ds.who);if(!c||!['meetings','plans','goals','events'].includes(ds.flag))return;accessWrite(()=>db.doc('access/'+c.id).update({[ds.flag]:!c[ds.flag]}),'','update',c.id);return}
   if(ds.mtnew){if(!canMeet())return;ui.mtEdit='new';render();$('mt-date')?.focus();return}
   if(ds.mtcancel){ui.mtEdit=null;render();return}
   if(ds.mtdel){if(!canMeet())return;if(ui.mtDel!==ds.mtdel){ui.mtDel=ds.mtdel;render();return}ui.mtDel=null;db.doc('meetings/'+ds.mtdel).delete().then(()=>setStatus('✓ הפגישה נמחקה')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
@@ -1757,18 +1757,18 @@ $('view').addEventListener('click',e=>{
   if(ds.evcancel){ui.evEdit=null;render();return}
   if(ds.evall){document.querySelectorAll('#evf input[name=evp]').forEach(i=>i.checked=ds.evall==='1');return}
   if(ds.evdel){if(!canEvents())return;if(ui.evDel!==ds.evdel){ui.evDel=ds.evdel;render();return}ui.evDel=null;db.doc('events/'+ds.evdel).delete().then(()=>setStatus('✓ האירוע נמחק')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
-  if(ds.injacc){const c=cfg.list.find(x=>x.id===ds.injacc);if(!c)return;accessWrite(()=>db.doc('access/'+c.id).update({injuries:!c.injuries}));return}
+  if(ds.injacc){const c=cfg.list.find(x=>x.id===ds.injacc);if(!c)return;accessWrite(()=>db.doc('access/'+c.id).update({injuries:!c.injuries}),'','update',c.id);return}
   if(ds.apptadd){ui.apptFor=ds.apptadd;render();return}
   if(ds.apptcancel){ui.apptFor=null;render();return}
   if(ds.apptdel){const[iid,aid]=ds.apptdel.split('|');const x=INJ.find(y=>y.id===iid);if(!x)return;
-    db.doc('injuries/'+iid).update({appts:(x.appts||[]).filter(a=>a.id!==aid),ts:Date.now()}).then(()=>setStatus('✓ התור נמחק')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
+    db.doc('injuries/'+iid).update({appts:(x.appts||[]).filter(a=>a.id!==aid),ts:Date.now()}).then(()=>audit('update','injuries',iid)).then(()=>setStatus('✓ התור נמחק')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
   if(ds.injedit){ui.injEdit=ds.injedit;ui.injDel=null;render();$('ij-player')?.focus();return}
   if(ds.injcancel){ui.injEdit=null;render();return}
-  if(ds.injheal){db.doc('injuries/'+ds.injheal).update({closed:true,closedOn:todayStr(),ts:Date.now()}).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return}
-  if(ds.injreopen){db.doc('injuries/'+ds.injreopen).update({closed:false,ts:Date.now()}).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return}
-  if(ds.injdel){if(ui.injDel!==ds.injdel){ui.injDel=ds.injdel;render();return}ui.injDel=null;db.doc('injuries/'+ds.injdel).delete().then(()=>setStatus('✓ הרשומה נמחקה')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
-  if(ds.mgr){const c=cfg.list.find(x=>x.id===ds.mgr);if(!c||c.email===myEmail)return;accessWrite(()=>db.doc('access/'+c.id).update({admin:!c.admin}));return}
-  if(ds.del){if(ui.del!==ds.del){ui.del=ds.del;render();return}ui.del=null;if(ds.del===myEmail)return;accessWrite(()=>db.doc('access/'+ds.del).delete(),'✓ המאמן נמחק');return}
+if(ds.injheal){db.doc('injuries/'+ds.injheal).update({closed:true,closedOn:todayStr(),ts:Date.now()}).then(()=>audit('update','injuries',ds.injheal)).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return} if(ds.injreopen){db.doc('injuries/'+ds.injreopen).update({closed:false,ts:Date.now()}).then(()=>audit('update','injuries',ds.injreopen)).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return} if(ds.injdel){if(ui.injDel!==ds.injdel){ui.injDel=ds.injdel;render();return}ui.injDel=null;db.doc('injuries/'+ds.injdel).delete().then(()=>audit('delete','injuries',ds.injdel)).then(()=>setStatus('✓ הרשומה נמחקה')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return} if(ds.mgr){const c=cfg.list.find(x=>x.id===ds.mgr);if(!c||c.email===myEmail)return;accessWrite(()=>db.doc('access/'+c.id).update({admin:!c.admin}),'','update',c.id);return} if(ds.auditload){loadAudit();return} if(ds.del){if(ui.del!==ds.del){ui.del=ds.del;render();return}ui.del=null;if(ds.del===myEmail)return;accessWrite(()=>db.doc('access/'+ds.del).delete(),'✓ המאמן נמחק','delete',ds.del);return}
+
+
+
+
   if(ds.foryou){openSheet('לתשומת לבך',forYouHtml());return}if(ds.pendsheet){openSheet('אימונים שממתינים לסימון',pendHtml());return}
   if(ds.player){openSheet(ds.player,playerHtml(ds.player));return}
   if(ds.mark){const t=new Date().getDay(),w=ymd(sunday(new Date()));ui.week=w;ui.tab=Math.min(t,5);
@@ -1795,21 +1795,21 @@ $('view').addEventListener('click',e=>{
     save(s);
   }
   else if(ds.backup){doBackup()}
-  else if(ds.approve){const s=sesByKey(ds.approve);if(s.cancelled)return;const back=ui.fromPend&&!isMgr();Promise.resolve(save(s,{approve:true})).then(()=>{if(back&&ui.sel===s.id&&sessions[s.id]?.completed===true){ui.fromPend=false;ui.sel=null;open={};const n=new Date();ui.week=ymd(sunday(n));ui.tab=Math.min(n.getDay(),5);render();scrollTo({top:0});setTimeout(()=>setStatus('✓ האימון אושר'),900)}})}
+else if(ds.rscheck){rsCheck()} else if(ds.rsgo){rsGo()}   else if(ds.approve){const s=sesByKey(ds.approve);if(s.cancelled)return;const back=ui.fromPend&&!isMgr();Promise.resolve(save(s,{approve:true})).then(()=>{if(back&&ui.sel===s.id&&sessions[s.id]?.completed===true){ui.fromPend=false;ui.sel=null;open={};const n=new Date();ui.week=ymd(sunday(n));ui.tab=Math.min(n.getDay(),5);render();scrollTo({top:0});setTimeout(()=>setStatus('✓ האימון אושר'),900)}})}
   else if(ds.uncancel){const s=sesByKey(ds.uncancel);s.cancelled=false;s.cancelNote='';save(s)}
   else if(ds.rm!==undefined){const s=sesByKey(ds.k);s.ext.splice(+ds.rm,1);save(s)}
 });
-// manager only: every collection the app uses, as one JSON file saved on this device
-async function doBackup(){
-  if(!isMgr()||!db)return;const m=$('backupmsg');m.textContent='אוסף נתונים…';
+/* manager only: the newest 200 lines of the access log */ async function loadAudit(){ if(!isMgr()||!db)return;const el=$('auditlist');if(el)el.textContent='טוען…'; const OP={create:'הוספה',update:'עדכון',delete:'מחיקה',view:'צפייה',export:'הורדת גיבוי',restore:'שחזור',signin:'כניסה'},COL={injuries:'פציעות',access:'הרשאות',all:'כל הנתונים',app:'אפליקציה'}; const nm=e=>(cfg.list.find(x=>x.email===e)||{}).name||e; try{const q=await db.collection('audit').orderBy('at','desc').limit(200).get(); ui.auditHtml=q.empty?'<p class="why">אין עדיין רשומות.</p>':'<div class="auditl">'+q.docs.map(d=>{const x=d.data(),t=x.at&&x.at.toDate?x.at.toDate():null; return `<p class="why"><b>${t?esc(t.toLocaleString('he-IL',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})):'…'}</b> · ${esc(nm(x.by))} · ${esc(OP[x.op]||x.op)} · ${esc(COL[x.col]||x.col)}${x.op==='export'&&Number.isInteger(x.n)?' ('+x.n+')':''}</p>`}).join('')+'</div>'} catch(e){ui.auditHtml='<p class="why" role="alert">הטעינה נכשלה ('+esc(errText(e))+')</p>'} render()} // manager only: every collection the app uses, as one JSON file saved on this device
+/* backup file: AES-256-GCM, key from the password with PBKDF2-SHA256 (310,000 rounds); a wrong password or a changed file fails to open */ const BK_COLS=['sessions','access','config','injuries','events','meetings','plans','goals'],BK_ITER=310000; const b64e=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}; const b64d=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0)); async function bkKey(pass,salt,iter){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])} async function bkSeal(txt,pass){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await bkKey(pass,salt,BK_ITER); const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(txt))); return JSON.stringify({app:'wingate-attendance',format:'wgb1',cipher:'AES-256-GCM',kdf:'PBKDF2-SHA256',iter:BK_ITER,salt:b64e(salt),iv:b64e(iv),data:b64e(ct)})} async function bkOpen(txt,pass){const w=JSON.parse(txt); if(w&&w.format==='wgb1'){if(!(w.iter>=100000&&w.iter<=5000000))throw new Error('קובץ לא תקין');const key=await bkKey(pass,b64d(w.salt),w.iter); let pt;try{pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(w.iv)},key,b64d(w.data))}catch(e){throw new Error('סיסמה שגויה או קובץ שהשתנה')} return {data:JSON.parse(new TextDecoder().decode(pt)),sealed:true}} if(w&&w.app==='wingate-attendance'&&w.collections)return {data:w,sealed:false}; throw new Error('זה לא קובץ גיבוי של האפליקציה')} async function doBackup(){
+if(!isMgr()||!db)return;const p1=$('bk-p1')?.value||'',p2=$('bk-p2')?.value||''; if(p1.length<10){bkShow('צריך סיסמה של 10 תווים לפחות.');return} if(p1!==p2){bkShow('שתי הסיסמאות לא זהות.');return} bkShow('אוסף ומצפין…');
   try{const out={app:'wingate-attendance',exportedAt:new Date().toISOString(),by:myEmail,collections:{}};
-    for(const c of ['sessions','access','config','injuries','events','meetings','plans','goals']){
+    for(const c of BK_COLS){
       out.collections[c]={};if(c==='config'){const r=await db.doc('config/roster').get();if(r.exists)out.collections.config.roster=r.data();continue}const snap=await db.collection(c).get();snap.docs.forEach(d=>out.collections[c][d.id]=d.data())}
     const n=Object.values(out.collections).reduce((a,x)=>a+Object.keys(x).length,0);
-    const url=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));
-    const a=document.createElement('a');a.href=url;a.download='wingate-backup-'+todayStr()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
-    m.textContent='✓ הקובץ ירד ('+n+' רשומות). שמרו אותו במקום פרטי.'}
-  catch(e){m.textContent='הגיבוי נכשל ('+errText(e)+')'}
+const sealed=await bkSeal(JSON.stringify(out),p1); const url=URL.createObjectURL(new Blob([sealed],{type:'application/octet-stream'})); const a=document.createElement('a');a.href=url;a.download='wingate-backup-'+todayStr()+'.wgb';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000); $('bk-p1').value='';$('bk-p2').value=''; audit('export','all','',n);bkShow('✓ קובץ מוצפן ירד ('+n+' רשומות). שמרו את הקובץ ואת הסיסמה במקומות נפרדים.')} catch(e){bkShow('הגיבוי נכשל ('+errText(e)+')')} } /* restore: read the file, show what is in it, then add only records that are missing now (never overwrites) */ let rsData=null; const rsShow=h=>{ui.rsHtml=h;const m=$('rsmsg');if(m)m.innerHTML=h}; const bkShow=t=>{ui.bkMsg=t;const m=$('backupmsg');if(m)m.textContent=t}; async function rsCheck(){ if(!isMgr()||!db)return;const f=$('rs-file')?.files?.[0];rsData=null; if(!f){rsShow('<p class="why">צריך לבחור קובץ.</p>');return} rsShow('<p class="why">פותח את הקובץ…</p>'); try{const r=await bkOpen(await f.text(),$('rs-pass')?.value||'');const cols=r.data.collections||{};let missing=0,total=0;const rows=[]; for(const c of BK_COLS){const ids=Object.keys(cols[c]||{});if(!ids.length)continue;let miss=0; for(const id of ids){const ref=c==='config'?db.doc('config/'+id):db.doc(c+'/'+id);if(!(await ref.get()).exists)miss++} total+=ids.length;missing+=miss;rows.push(`<p class="why">${esc(c)}: ${ids.length} בקובץ, ${miss} חסרות עכשיו</p>`)} rsData=r.data; rsShow(`<p class="why"><b>${r.sealed?'✓ הקובץ נפתח (מוצפן)':'⚠ קובץ ישן לא מוצפן'}</b> · נוצר ${esc(String(r.data.exportedAt||'').slice(0,10))} · ${total} רשומות</p>${rows.join('')}`+(missing?`<button class="pill blue" type="button" data-rsgo="1">${ic('check')}שחזור ${missing} הרשומות החסרות</button>`:'<p class="why">אין מה לשחזר: כל הרשומות כבר קיימות.</p>'))} catch(e){rsShow('<p class="why" role="alert">'+esc(e&&e.message?e.message:errText(e))+'</p>')} } async function rsGo(){ if(!isMgr()||!db||!rsData)return;rsShow('<p class="why">משחזר…</p>');let n=0; const bad=[]; for(const c of BK_COLS){const docs=rsData.collections?.[c]||{}; for(const [id,d] of Object.entries(docs)){const ref=c==='config'?db.doc('config/'+id):db.doc(c+'/'+id); try{const added=await db.runTransaction(async tx=>{const cur=await tx.get(ref);if(cur.exists)return false;tx.set(ref,d);return true});if(added)n++} catch(e){bad.push(c)}}} audit('restore','all','',n);rsData=null; rsShow(`<p class="why">✓ שוחזרו ${n} רשומות חסרות. שום רשומה קיימת לא שונתה.</p>`+(bad.length?`<p class="why" role="alert">${bad.length} רשומות לא נכנסו (${esc([...new Set(bad)].join(', '))}). צריך לבדוק אותן ידנית.</p>`:''))
+
+
+
 }
 function doCancel(k){const s=sesByKey(k);s.cancelled=true;s.cancelNote=($('cn-'+k)?.value||'').trim().slice(0,80);delete open[k];pending=false;save(s)}
 function doAdd(k){
@@ -1828,7 +1828,7 @@ $('view').addEventListener('submit',async e=>{
     if(!/^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(em)){$('adderr').textContent='צריך מייל תקין של חשבון Google.';return}
     if(cfg.list.some(x=>x.email===em)){$('adderr').textContent='המייל הזה כבר ברשימה.';return}
     pending=false;$('cn').blur();$('ce').blur();
-    await accessWrite(()=>db.doc('access/'+em).set({name:n,slots:[],admin:false}),'✓ '+n+' נוסף. עכשיו סמנו לו קבוצות.');return}
+    await accessWrite(()=>db.doc('access/'+em).set({name:n,slots:[],admin:false}),'✓ '+n+' נוסף. עכשיו סמנו לו קבוצות.','create',em);return}
   if(f.id==='rosterf'){const lines=id=>$(id).value.split('\n').map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean);
     const big=[...new Set(lines('rb'))],small=[...new Set(lines('rs'))].filter(x=>!big.includes(x)),noFitness=[...new Set(lines('rnf'))];
     pending=false;document.activeElement?.blur();
@@ -1871,7 +1871,7 @@ $('view').addEventListener('submit',async e=>{
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){setStatus('צריך תאריך לתור.',true);return}
     const a={id:'a'+Date.now().toString(36),kind:g('kind')||'אחר',date,time:g('time').slice(0,5),where:g('where').slice(0,60),note:g('note').slice(0,120)};
     pending=false;document.activeElement?.blur();
-    try{await db.doc('injuries/'+iid).update({appts:[...(x.appts||[]),a],ts:Date.now()});ui.apptFor=null;setStatus('✓ התור נשמר');render()}catch(err){setStatus('שמירת התור נכשלה ('+errText(err)+')',true)}
+    try{await db.doc('injuries/'+iid).update({appts:[...(x.appts||[]),a],ts:Date.now()});audit('update','injuries',iid);ui.apptFor=null;setStatus('✓ התור נשמר');render()}catch(err){setStatus('שמירת התור נכשלה ('+errText(err)+')',true)}
     return}
   if(f.id==='evf'){
     const title=$('ev-title').value.trim().slice(0,80),kind=$('ev-kind').value,where=$('ev-where').value,loc=$('ev-loc').value.trim().slice(0,80),from=$('ev-from').value,until=$('ev-until').value||$('ev-from').value,notes=$('ev-notes').value.trim().slice(0,600),goals=$('ev-goals').value.trim().slice(0,800);
@@ -1893,7 +1893,7 @@ $('view').addEventListener('submit',async e=>{
     if(until&&until<from){$('injerr').textContent='תאריך החזרה לפני תאריך הפציעה.';return}
     const data={player,what,from,until:until||'',guide,closed:false,ts:Date.now()};
     pending=false;document.activeElement?.blur();
-    try{if(ui.injEdit&&ui.injEdit!=='new')await db.doc('injuries/'+ui.injEdit).set(data,{merge:true});else await db.collection('injuries').add(data);
+    try{if(ui.injEdit&&ui.injEdit!=='new'){await db.doc('injuries/'+ui.injEdit).set(data,{merge:true});audit('update','injuries',ui.injEdit)}else{const r=await db.collection('injuries').add(data);audit('create','injuries',r.id)}
       ui.injEdit=null;setStatus('✓ הפציעה נשמרה');render()}catch(err){$('injerr').textContent='השמירה נכשלה ('+errText(err)+')'}
     return}
   if(f.id==='coachf'){const coaches={};f.querySelectorAll('input.dcin').forEach(i=>{const v=i.value.trim().replace(/\s+/g,' ').slice(0,40);if(v)coaches[i.dataset.key]=v});
@@ -2015,7 +2015,7 @@ function boot(){
   auth.onAuthStateChanged(u=>{
     navAuthChanged(u);
     stopAll();resetSessionSync();subKey='';sessions={};me=null;applyRole();cfg={list:[]};cfgReady=false;setRoster(null);
-    authUser=u;myEmail=u&&u.email?u.email.trim().toLowerCase():null;
+    authUser=u;myEmail=u&&u.email?u.email.trim().toLowerCase():null;auditDone.clear();
     if(!u){authState='out';accessState='loading';render();return}
     authState='in';
     if(!u.emailVerified||!myEmail){accessState='none';render();return}
@@ -2025,7 +2025,7 @@ function boot(){
       const was=me&&me.admin;
       me=s.exists?{...s.data(),email:myEmail}:null;
       if(me&&typeof me.name!=='string')me.name='';
-      accessState=me?'ok':'none';applyRole();resubscribe();
+      accessState=me?'ok':'none';applyRole();resubscribe();auditOnce('signin','app');
       if(was&&!(me&&me.admin)&&ui.tab==='perm')ui.tab='home';
       render();
     },err=>{accessState='none';render()});
