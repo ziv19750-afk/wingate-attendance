@@ -11,9 +11,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="נוכחות">
-<link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest-v2.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261223-2">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=20261223-2">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -513,7 +513,7 @@ select[hidden]{display:none!important}.wNav{z-index:15}
 /* Firebase web config: public by design. Data is protected by Firestore security rules, not by hiding this. */
 const FIREBASE_CONFIG={
   apiKey:"AIzaSyA7cdyiSiHzOJ33nkIFekuxVGbAW5E8dmU",
-  authDomain:"ziv19750-afk.github.io", // Firebase auth helper is self-hosted at /__/auth on this domain, so sign-in stays same-site
+  authDomain:"wingate-attendance.web.app", // Firebase Hosting native same-origin authentication helper
   projectId:"wingate-attendance",
   storageBucket:"wingate-attendance.firebasestorage.app",
   messagingSenderId:"419997762019",
@@ -578,6 +578,115 @@ const todayStr=()=>ymd(new Date());
 
 let ui={week:ymd(sunday(new Date())),tab:'home',range:8,sel:null};
 let sessions={},open={},db=null,auth=null,pending=false;
+/* Internal browser history: routes only, never player names, medical data, credentials or drafts. */
+const navKey='wingateNavV1',navTabs=new Set(['home','rep','perm','inj','cal','meet','plan','goals']);
+const navToken=()=>globalThis.crypto?.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2);
+const navValidWeek=w=>typeof w==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(w)&&ymd(parse(w))===w;
+const navSafeRoute=r=>{
+  if(!r||!navValidWeek(r.week)||!(navTabs.has(r.tab)||(Number.isInteger(r.tab)&&r.tab>=0&&r.tab<=5)))return null;
+  let sel=null;
+  if(typeof r.tab==='number'&&typeof r.sel==='string'){
+    const slot=SCHED[r.tab].find(v=>r.sel===sid(r.week,r.tab,v.id));
+    if(slot&&vis(slot.id))sel=r.sel;
+  }
+  return {tab:r.tab,week:r.week,sel,navAtt:!!r.navAtt,fromPend:!!r.fromPend};
+};
+const navRoute=()=>navSafeRoute(ui),navSame=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const navRead=s=>{const n=s&&s[navKey];return n&&typeof n.epoch==='string'&&Number.isSafeInteger(n.index)&&n.index>=0&&typeof n.sheet==='boolean'?n:null};
+const navHistory=globalThis.history;
+const navStart=navRead(navHistory?.state);
+let navEpoch=navStart?.epoch||navToken(),navCurrent=navStart,navReady=false,navInitial=true,navRestoring=false,navReplace=false,navBounce=false,navIdentity;
+// replace initial/normalized route; only deliberate changed routes push.
+function navWrite(route,sheet=false,push=false){
+  if(!navHistory)return;
+  const n={epoch:navEpoch,index:(navCurrent?.index||0)+(push?1:0),route,sheet};
+  try{
+    if(push)navHistory.pushState({[navKey]:n},'');
+    else navHistory.replaceState({...navHistory.state,[navKey]:n},'');
+    navCurrent=n;
+  }catch{} // Browser history unavailable must not affect attendance.
+}
+function navReset(){
+  navEpoch=navToken();navCurrent=null;navReady=false;navInitial=false;navRestoring=false;navReplace=false;navBounce=false;
+  navWrite(null,false,false);
+}
+function navAuthChanged(u){
+  const id=u?.uid||null;
+  // The first auth callback may be reload of an existing session. A later
+  // account change or signed-out boot invalidates all prior navigation.
+  if((navIdentity!==undefined&&navIdentity!==id)||(navIdentity===undefined&&!id))navReset();
+  navIdentity=id;
+}
+function navPrepare(){
+  if(gated()){
+    if(navReady){navReset();}
+    return;
+  }
+  if(!navReady){
+    const saved=navInitial&&navCurrent?.epoch===navEpoch?navSafeRoute(navCurrent.route):null;
+    navReady=true;navInitial=false;navRestoring=true;
+    if(saved)Object.assign(ui,saved);
+  }
+}
+function navCommit(){
+  if(gated()||!navReady)return;
+  const route=navRoute();if(!route)return;
+  if(navRestoring||navReplace||!navCurrent||!navCurrent.route||navCurrent.epoch!==navEpoch){navWrite(route,false,false);navRestoring=false;navReplace=false;return}
+  if(navSame(route,navCurrent.route))return;
+  navWrite(route,false,true);
+}
+function navOpenSheet(){
+  if(navReady&&!gated()&&navCurrent&&!navCurrent.sheet){const route=navRoute();if(route)navWrite(route,true,true)}
+}
+function navCloseSheet(mode){
+  if(mode==='back'&&navReady&&!gated()&&navCurrent?.sheet){
+    try{navHistory.back();return true}catch{}
+  }
+  if(mode==='navigate'&&navCurrent?.sheet)navReplace=true;
+  return false;
+}
+function navUiBack(){
+  if(navReady&&!gated()&&navCurrent?.index>0){try{navHistory.back();return true}catch{}}
+  return false;
+}
+function navDirty(sheetOnly=false){
+  const sheetFields='#sheet-b input:not([type=hidden]),#sheet-b textarea,#sheet-b select';
+  const fields=document.querySelectorAll(sheetOnly?sheetFields:'#view input:not([type=hidden]),#view textarea,#view select,'+sheetFields);
+  for(const t of fields){
+    if(t.disabled||t.closest('#sheet')?.hidden||t.matches('select.st')||t.id==='q')continue;
+    if(t instanceof HTMLSelectElement){
+      const opts=[...t.options];
+      if(t.multiple){if(opts.some(o=>o.selected!==o.defaultSelected))return true}
+      else{let def=-1;opts.forEach((o,i)=>{if(o.defaultSelected)def=i});if(t.selectedIndex!==(def<0?(opts.length?0:-1):def))return true}
+    }else if(t.type==='checkbox'||t.type==='radio'){if(t.checked!==t.defaultChecked)return true}
+    else if(t.value!==t.defaultValue)return true;
+  }
+  return false;
+}
+addEventListener('popstate',e=>{
+  const target=navRead(e.state);
+  if(navBounce){navBounce=false;return}
+  if(!navReady||gated()||!target||target.epoch!==navEpoch)return; // platform back at root, never trap
+  const route=navSafeRoute(target.route);
+  if(!route)return;
+  const delta=(navCurrent?.index||0)-target.index;
+  const sameRoute=navSame(route,navRoute());
+  if(delta&&navDirty(sameRoute)&&!window.confirm('יש שינויים שטרם נשמרו. לחזור למסך הקודם בלי לשמור?')){
+    navBounce=true;navHistory.go(delta);return;
+  }
+  navCurrent=target;navReplace=false;
+  // Closing a sheet must not redraw/discard an unfinished form beneath it.
+  if(sameRoute){
+    closeSheet('silent');
+    if(target.sheet)navWrite(route,false,false);
+    return;
+  }
+  navRestoring=true;closeSheet('silent');Object.assign(ui,route);open={};
+  render();scrollTo({top:0});
+  // A forward traversal to an old overlay entry restores the safe base
+  // screen, never stale sheet contents or form drafts from prior auth.
+});
+
 
 const sid=(w,d,s)=>w+'_'+d+'_'+s;
 const blank=(w,d,s)=>({id:sid(w,d,s),week:w,day:d,slot:s,absent:{},ext:[],cancelled:false,cancelNote:''});
@@ -1080,8 +1189,9 @@ function countUp(){
   document.querySelectorAll('#view [data-count]').forEach(el=>{const to=+el.dataset.count,t0=performance.now();if(!to)return;
     const step=t=>{const k=Math.min(1,(t-t0)/700),e=1-Math.pow(1-k,3);el.textContent=Math.round(to*e);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)});
 }
-function openSheet(title,html){$('sheet-t').textContent=title;$('sheet-b').innerHTML=html;$('sheet').hidden=false;requestAnimationFrame(()=>$('sheet').classList.add('on'));$('sheet').querySelector('.x').focus()}
-function closeSheet(){const sh=$('sheet');if(sh.hidden)return;sh.classList.remove('on');setTimeout(()=>{sh.hidden=true},matchMedia('(prefers-reduced-motion: reduce)').matches?0:320)}
+let navSheetTimer;
+function openSheet(title,html){clearTimeout(navSheetTimer);navOpenSheet();$('sheet-t').textContent=title;$('sheet-b').innerHTML=html;$('sheet').hidden=false;requestAnimationFrame(()=>$('sheet').classList.add('on'));$('sheet').querySelector('.x').focus()}
+function closeSheet(mode='silent'){if(navCloseSheet(mode))return;const sh=$('sheet');if(sh.hidden)return;sh.classList.remove('on');clearTimeout(navSheetTimer);navSheetTimer=setTimeout(()=>{sh.hidden=true},matchMedia('(prefers-reduced-motion: reduce)').matches?0:320)}
 function forYouHtml(){
   const f=forYou();if(!f.al.length&&!f.un.length)return `<p class="empty">${ic('check','xl')}<br>הכול מסודר. אין משהו שמחכה לך.</p>`;
   return `${f.al.length?`<h3 class="sh-h">שחקנים שדורשים תשומת לב</h3><div class="group">${f.al.map(a=>`<button class="lrow" data-player="${esc(a.p)}"><i class="dot" style="--c:var(--${a.c==='no'?'red':'orange'})">${ic('alert')}</i><span><b>${esc(a.p)}</b><small>${a.t}${a.why?' · '+esc(a.why):''}</small></span>${ic('fwd','chev')}</button>`).join('')}</div>`:''}
@@ -1553,6 +1663,7 @@ function renderPerm(){
 
 let lastScreen='';
 function render(){
+  navPrepare();
   if(gated()){ui.tab='gate';ui.sel=null;closeSheet()}
   else if(ui.tab==='gate')ui.tab='home';
   // coaches skip the dashboard, reports and permissions: they land straight on today's sessions in the weekly board
@@ -1561,7 +1672,7 @@ function render(){
   renderHead();
   if(ui.tab==='gate')renderGate();else if(ui.tab==='perm')renderPerm();else if(ui.tab==='inj')renderInj();else if(ui.tab==='cal')renderCal();else if(ui.tab==='meet')renderMeet();else if(ui.tab==='plan')renderPlan();else if(ui.tab==='goals')renderGoals();
   else if(ui.tab==='home'){ui.week=ymd(sunday(new Date()));renderHome()}else if(ui.tab==='rep')renderRep();else renderDay(ui.tab);
-  navigation();updateShortcut();if(fresh)enter();
+  navigation();updateShortcut();navCommit();if(fresh)enter();
 }
 // stagger the screen's blocks and replay rings/counters, only when the screen changes, never on a save
 let enterT;
@@ -1576,7 +1687,7 @@ const onTab=e=>{const b=e.target.closest('[data-tab]');if(!b)return;let v=b.data
   if(v==='day'){if(ui.tab==='home')ui.week=ymd(sunday(new Date()));v=Math.min(new Date().getDay(),5)}
   if(v==='goals'){ui.goP=null;ui.goEdit=null;ui.goDel=null}
   ui.tab=isNaN(+v)?v:+v;ui.sel=null;open={};render();scrollTo({top:0})};
-$('tabs').addEventListener('click',onTab);$('hback').addEventListener('click',e=>{if(ui.sel){ui.sel=null;open={};render();return}onTab(e)});
+$('tabs').addEventListener('click',onTab);$('hback').addEventListener('click',e=>{if(navUiBack())return;if(ui.sel){ui.sel=null;open={};render();return}onTab(e)});
 const goWeek=w=>{ui.week=w;ui.sel=null;open={};if(ui.tab==='home')ui.tab=0;render()};
 $('prev').onclick=()=>goWeek(ymd(addDays(parse(ui.week),-7)));
 $('next').onclick=()=>goWeek(ymd(addDays(parse(ui.week),7)));
@@ -1664,8 +1775,8 @@ $('view').addEventListener('click',e=>{
     const next=t<6?SCHED[t].find(x=>vis(x.id)&&!sessions[sid(w,t,x.id)]&&!getW(w,t,x).cancelled):null;ui.sel=next?sid(w,t,next.id):null;open={};render();scrollTo({top:0});return}
   if(ds.slot){ds.sel=slotTarget(ds.slot)}
   if(ds.tab){onTab(e);return}
-  if(ds.sel){closeSheet();ui.fromPend=ds.pend==='1';const[w,d]=ds.sel.split('_');ui.week=w;ui.tab=+d;ui.sel=ds.sel;open={};render();scrollTo(0,0)}
-  else if(ds.back){ui.sel=null;open={};render()}
+  if(ds.sel){closeSheet('navigate');ui.fromPend=ds.pend==='1';const[w,d]=ds.sel.split('_');ui.week=w;ui.tab=+d;ui.sel=ds.sel;open={};render();scrollTo(0,0)}
+  else if(ds.back){if(navUiBack())return;ui.sel=null;open={};render()}
   else if(ds.pdf){const t=document.title;document.title='דוח נוכחות '+todayStr();const back=()=>{document.title=t;removeEventListener('afterprint',back)};addEventListener('afterprint',back);window.print();setTimeout(back,60000)}else if(ds.range){ui.range=isNaN(+ds.range)?ds.range:+ds.range;render()}
   else if(ds.open){open={[ds.open]:'add'};render();$('in-'+ds.open)?.focus()}
   else if(ds.add)doAdd(ds.add);
@@ -1790,11 +1901,11 @@ $('view').addEventListener('submit',async e=>{
     try{await db.doc('config/roster').update({coaches});setStatus('✓ המאמנים הקבועים נשמרו')}catch(err){$('coacherr').textContent='השמירה נכשלה ('+errText(err)+')'}}
 });
 $('view').addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t.dataset.enter)return;e.preventDefault();if(t.dataset.enter==='add')doAdd(t.dataset.k);else doCancel(t.dataset.k)});
-addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('sheet').hidden){closeSheet();return}if(Object.keys(open).length){open={};render()}});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('sheet').hidden){closeSheet('back');return}if(Object.keys(open).length){open={};render()}});
 $('sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-close-sheet]');if(!b)return;
-  if(b.dataset.closeSheet){closeSheet();return}
+  if(b.dataset.closeSheet){closeSheet('back');return}
   if(b.dataset.player){openSheet(b.dataset.player,playerHtml(b.dataset.player));return}
-  if(b.dataset.sel){ui.fromPend=b.dataset.pend==='1';const[w,d]=b.dataset.sel.split('_');ui.week=w;ui.tab=+d;ui.sel=b.dataset.sel;open={};closeSheet();render();scrollTo({top:0})}});
+  if(b.dataset.sel){ui.fromPend=b.dataset.pend==='1';const[w,d]=b.dataset.sel.split('_');ui.week=w;ui.tab=+d;ui.sel=b.dataset.sel;open={};closeSheet('navigate');render();scrollTo({top:0})}});
 $('view').addEventListener('change',e=>{if(e.target.id==='q'){const n=e.target.value.trim();if([...visPlayers(),...(allowed?[]:allExtNames())].includes(n)){openSheet(n,playerHtml(n));e.target.value=''}}});
 
 // Loaded inside the existing app closure. Keep off until Functions and private storage are configured.
@@ -1856,7 +1967,7 @@ async function showUpdates(){
       if(key&&!gated()&&epoch===syncEpoch){
         const [w,d,id]=key.split('_');
         if(!vis(id)||!SCHED[+d]?.some(s=>s.id===id))return;
-        ui.week=w;ui.tab=+d;ui.sel=key;open={};closeSheet();render();scrollTo({top:0});return;
+        ui.week=w;ui.tab=+d;ui.sel=key;open={};closeSheet('navigate');render();scrollTo({top:0});return;
       }
       const b=e.target.closest('[data-notice]');if(!b||gated()||epoch!==syncEpoch||area.dataset.busy)return;
       area.dataset.busy='1';b.disabled=true;
@@ -1902,6 +2013,7 @@ function boot(){
   auth=firebase.auth();db=firebase.firestore();
   auth.getRedirectResult().catch(e=>{gateErr=friendlyAuthError(e);render()});
   auth.onAuthStateChanged(u=>{
+    navAuthChanged(u);
     stopAll();resetSessionSync();subKey='';sessions={};me=null;applyRole();cfg={list:[]};cfgReady=false;setRoster(null);
     authUser=u;myEmail=u&&u.email?u.email.trim().toLowerCase():null;
     if(!u){authState='out';accessState='loading';render();return}

@@ -1,0 +1,9 @@
+# Preserve exact reviewed live Hosting source bytes on all platforms.
+/index.html -text
+/manifest.json -text
+/manifest-v2.json -text
+/coach-sw.js -text
+/icon-192.png -text
+/icon-512.png -text
+/icon-512-maskable.png -text
+/apple-touch-icon.png -text

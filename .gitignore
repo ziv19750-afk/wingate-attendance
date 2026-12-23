@@ -2,3 +2,6 @@
 wingate-data*.json
 *.secret
 .env
+
+# Generated, allowlisted Firebase Hosting staging directory
+/hosting-public/
