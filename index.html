@@ -475,7 +475,7 @@ select[hidden]{display:none!important}.wNav{z-index:15}
   .wBtns button,.wAll,.wNav button,.wCta,body .big[data-confirm-session] {border:1px solid ButtonText}
   .wBtns button[aria-pressed=true],.wNav button.active {border:3px solid Highlight;text-decoration:underline}
 }
-</style>
+.printhead{display:none}@media print{header,.wNav,.seg,[data-pdf],.big.wide[data-player],#status,.empty .pill{display:none!important}body{background:#fff!important;color:#000}main{padding-bottom:0}.printhead{display:block;font-size:22px;margin:0 0 12px}.panel,.board,.wSummary,.tri,.prow{break-inside:avoid}*{box-shadow:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style>
 </head>
 <body>
 <header>
@@ -1127,9 +1127,9 @@ const isFitId=id=>catOf(String(id).split('_')[2])==='f';
 function splitLog(log){const t=log.filter(x=>!isFitId(x.id)),f=log.filter(x=>isFitId(x.id)),n=l=>l.filter(x=>x.in).length;
   return{t:{had:t.length,att:n(t)},f:{had:f.length,att:n(f)},a:{had:log.length,att:n(log)}}}
 const pctTxt=o=>o.had?Math.round(o.att/o.had*100)+'%':'–';
-function seasonStart(){const t=new Date();return ymd(new Date(t.getMonth()>=8?t.getFullYear():t.getFullYear()-1,8,1))}
+function monthStart(){const t=new Date();return ymd(new Date(t.getFullYear(),t.getMonth(),1))}function seasonStart(){const t=new Date();return ymd(new Date(t.getMonth()>=8?t.getFullYear():t.getFullYear()-1,8,1))}
 function repStats(){
-  const from=ui.range==='season'?seasonStart():ymd(addDays(sunday(new Date()),-7*((ui.range==='week'?1:ui.range)-1)));
+  const from=ui.range==='season'?seasonStart():ui.range==='month'?monthStart():ymd(addDays(sunday(new Date()),-7*((ui.range==='week'?1:ui.range)-1)));
   const scheduled=history(from),hist=scheduled.filter(reportable);
   let held=0,canc=0,heads=0;const reasons={};
   hist.forEach(h=>{if(h.ses.cancelled){canc++;return}held++;heads+=countOf(h.ses,h.slot);Object.values(h.ses.absent).forEach(r=>reasons[r]=(reasons[r]||0)+1)});
@@ -1193,9 +1193,9 @@ function apprSummary(hist){const c={ok:0,draft:0,old:0,none:0,waiting:0,review:0
   return `<p class="why" style="margin:-6px 0 12px">${c.ok+c.review} אושרו מתוך ${c.ok+c.old+c.none+c.draft+c.waiting+c.review}${c.review?' · '+c.review+' לבירור מחוץ לאחוזים':''}${c.waiting?' · '+c.waiting+' בשמירה':''}${c.draft?` · <b style="color:#B25E00">${c.draft} טיוטות לאישור</b>`:''}${c.old?` · ${c.old} דיווחים ישנים מחוץ לאחוזים`:''}${c.none?` · ${c.none} ללא דיווח`:''}</p>`}
 function renderRep(){
   const s=repStats(),totHad=s.rows.reduce((a,r)=>a+r.had,0),totAtt=s.rows.reduce((a,r)=>a+r.att,0);
-  const seg=[['week','השבוע'],[4,'4 שבועות'],[8,'8 שבועות'],['season','העונה']].map(([v,l])=>`<button data-range="${v}" aria-pressed="${ui.range===v}">${l}</button>`).join('');
+  const seg=[['week','השבוע'],['month','החודש'],[4,'4 שבועות'],[8,'8 שבועות'],['season','העונה']].map(([v,l])=>`<button data-range="${v}" aria-pressed="${ui.range===v}">${l}</button>`).join('');
   const rs=Object.entries(s.reasons).sort((a,b)=>b[1]-a[1]);
-  $('view').innerHTML=`<div class="sumhead"><div class="seg" role="group" aria-label="טווח זמן">${seg}</div></div>
+  const rl={week:'השבוע',month:'החודש',4:'4 שבועות אחרונים',8:'8 שבועות אחרונים',season:'העונה'}[ui.range]||'';$('view').innerHTML=`<div class="sumhead"><div class="seg" role="group" aria-label="טווח זמן">${seg}</div>${s.held?`<button class="tbtn" type="button" data-pdf="1">${ic('dl')}שמירה כ-PDF</button>`:''}</div><h1 class="printhead">דוח נוכחות · ${esc(rl)} · הופק ${dm(new Date())}.${new Date().getFullYear()}</h1>
     ${apprSummary(s.scheduled)}
     ${s.held+s.canc?`<p class="dateline">${s.held} אימונים בדוח${s.canc?` · ${s.canc} בוטלו`:''}</p>
     <div class="wSummary"><div><strong>נוכחות ממוצעת</strong><small>${s.held} אימונים בטווח</small></div>${dial(s.tot.a.had?100*s.tot.a.att/s.tot.a.had:0,s.tot.a.had?Math.round(100*s.tot.a.att/s.tot.a.had)+'%':'–')}</div>
@@ -1666,7 +1666,7 @@ $('view').addEventListener('click',e=>{
   if(ds.tab){onTab(e);return}
   if(ds.sel){closeSheet();const[w,d]=ds.sel.split('_');ui.week=w;ui.tab=+d;ui.sel=ds.sel;open={};render();scrollTo(0,0)}
   else if(ds.back){ui.sel=null;open={};render()}
-  else if(ds.range){ui.range=isNaN(+ds.range)?ds.range:+ds.range;render()}
+  else if(ds.pdf){const t=document.title;document.title='דוח נוכחות '+todayStr();const back=()=>{document.title=t;removeEventListener('afterprint',back)};addEventListener('afterprint',back);window.print();setTimeout(back,60000)}else if(ds.range){ui.range=isNaN(+ds.range)?ds.range:+ds.range;render()}
   else if(ds.open){open={[ds.open]:'add'};render();$('in-'+ds.open)?.focus()}
   else if(ds.add)doAdd(ds.add);
   else if(ds.docancel)doCancel(ds.docancel);
