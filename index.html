@@ -475,7 +475,7 @@ select[hidden]{display:none!important}.wNav{z-index:15}
   .wBtns button,.wAll,.wNav button,.wCta,body .big[data-confirm-session] {border:1px solid ButtonText}
   .wBtns button[aria-pressed=true],.wNav button.active {border:3px solid Highlight;text-decoration:underline}
 }
-.printhead{display:none}@media print{header,.wNav,.seg,[data-pdf],.big.wide[data-player],#status,.empty .pill{display:none!important}body{background:#fff!important;color:#000}main{padding-bottom:0}.printhead{display:block;font-size:22px;margin:0 0 12px}.panel,.board,.wSummary,.tri,.prow{break-inside:avoid}*{box-shadow:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style>
+.printhead{display:none}@media print{header,.wNav,.seg,[data-pdf],.big.wide[data-player],#status,.empty .pill{display:none!important}body{background:#fff!important;color:#000}main{padding-bottom:0}.printhead{display:block;font-size:22px;margin:0 0 12px}.panel,.board,.wSummary,.tri,.prow{break-inside:avoid}*{box-shadow:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}.wkdone{display:block;width:100%;text-align:start;border:0;font:inherit;color:inherit;cursor:pointer}</style>
 </head>
 <body>
 <header>
@@ -1028,7 +1028,7 @@ function renderDay(d){
 function monthHist(){const t=new Date();return history(ymd(new Date(t.getFullYear(),t.getMonth(),1))).filter(reportable)}
 function slotDays(id){return SCHED.map((sl,d)=>sl.some(x=>x.id===id)?"אבגדהו"[d]+"'":null).filter(Boolean).join(', ')}
 const SLOTS=[MS,MB,NS,EV,EB,FS,FB,HA,HB];
-function forYou(){const t=todayStr(),from=ymd(addDays(new Date(),-7)),f0=firstWeek(),un=[],w1=ymd(sunday(new Date()));[ymd(addDays(parse(w1),-7)),w1].forEach(w=>{if(w<f0&&w!==w1)return;SCHED.forEach((sl,d)=>{const date=ymd(addDays(parse(w),d));if(date>=t||date<from)return;sl.forEach(x=>{const st=vis(x.id)?apprState(getW(w,d,x)):'';if(st==='draft'||st==='none')un.push({w,d,x,date,st})})})});return{al:alerts(),un}}function weekDone(){const w=ymd(sunday(new Date())),t=todayStr(),now=new Date(),min=now.getHours()*60+now.getMinutes();let all=0,ok=0;SCHED.forEach((sl,d)=>{const date=ymd(addDays(parse(w),d));if(date>t)return;sl.forEach(x=>{if(!vis(x.id))return;const st=apprState(getW(w,d,x));if(st==='cancel')return;if(date===t&&st!=='ok'&&tMin(x,1)>min)return;all++;if(st==='ok')ok++})});return{all,ok}}function coachTodo(){const f=forYou(),wd=weekDone();let h='';if(wd.all){const full=wd.ok===wd.all;h+=`<section class="panel wkdone" aria-label="המילוי שלי השבוע"><div class="dl" style="align-items:center"><b>${full?'כל הכבוד! הכול מדווח השבוע ✓':'השבוע דיווחת ואישרת '+wd.ok+' מתוך '+wd.all+' אימונים'}</b><span class="why">${Math.round(wd.ok/wd.all*100)}%</span></div><div class="bar" style="margin:8px 0 0"><i style="width:${Math.round(wd.ok/wd.all*100)}%"></i></div></section>`}if(f.un.length)h+=`<section class="panel pendq" aria-label="ממתין לדיווח שלך"><h3>ממתין לדיווח שלך · ${f.un.length}</h3><div class="group">${f.un.map(u=>`<button class="lrow" data-sel="${sid(u.w,u.d,u.x.id)}" data-cat="${catOf(u.x.id)}"><i class="dot" style="--c:var(--${u.st==='draft'?'orange':'red'})">${ic(catOf(u.x.id))}</i><span><b>${u.x.n}</b><small>יום ${DAYN[u.d]} ${dm(parse(u.date))} · ${u.st==='draft'?'טיוטה, צריך לאשר':'עוד לא דווח'}</small></span>${ic('fwd','chev')}</button>`).join('')}</div></section>`;return h}function forYouOld(){
+function forYou(){const t=todayStr(),from=ymd(addDays(new Date(),-7)),f0=firstWeek(),un=[],w1=ymd(sunday(new Date()));[ymd(addDays(parse(w1),-7)),w1].forEach(w=>{if(w<f0&&w!==w1)return;SCHED.forEach((sl,d)=>{const date=ymd(addDays(parse(w),d));if(date>t||date<from)return;sl.forEach(x=>{if(date===t&&tMin(x,1)>new Date().getHours()*60+new Date().getMinutes())return;const st=vis(x.id)?apprState(getW(w,d,x)):'';if(st==='draft'||st==='none')un.push({w,d,x,date,st})})})});return{al:alerts(),un}}function weekDone(){const w=ymd(sunday(new Date())),t=todayStr(),now=new Date(),min=now.getHours()*60+now.getMinutes();let all=0,ok=0;SCHED.forEach((sl,d)=>{const date=ymd(addDays(parse(w),d));if(date>t)return;sl.forEach(x=>{if(!vis(x.id))return;const st=apprState(getW(w,d,x));if(st==='cancel')return;if(date===t&&st!=='ok'&&tMin(x,1)>min)return;all++;if(st==='ok')ok++})});return{all,ok}}function coachTodo(){const f=forYou(),wd=weekDone();let h='';if(wd.all){const full=wd.ok===wd.all;h+=`<button class="panel wkdone" data-pendsheet="1" aria-label="המילוי שלי השבוע: ${wd.ok} מתוך ${wd.all}. לחיצה פותחת את האימונים שלא סומנו"><div class="dl" style="align-items:center"><b>${full?'כל הכבוד! הכול מדווח השבוע ✓':'השבוע דיווחת ואישרת '+wd.ok+' מתוך '+wd.all+' אימונים'}</b><span class="why">${Math.round(wd.ok/wd.all*100)}%</span></div><div class="bar" style="margin:8px 0 0"><i style="width:${Math.round(wd.ok/wd.all*100)}%"></i></div>${f.un.length?`<small class="why" style="display:block;margin-top:8px">${f.un.length} אימונים ממתינים לסימון · לחצו לרשימה ›</small>`:''}</button>`}if(f.un.length)h+=`<section class="panel pendq" aria-label="ממתין לדיווח שלך"><h3>ממתין לדיווח שלך · ${f.un.length}</h3><div class="group">${f.un.map(u=>`<button class="lrow" data-pend="1" data-sel="${sid(u.w,u.d,u.x.id)}" data-cat="${catOf(u.x.id)}"><i class="dot" style="--c:var(--${u.st==='draft'?'orange':'red'})">${ic(catOf(u.x.id))}</i><span><b>${u.x.n}</b><small>יום ${DAYN[u.d]} ${dm(parse(u.date))} · ${u.st==='draft'?'טיוטה, צריך לאשר':'עוד לא דווח'}</small></span>${ic('fwd','chev')}</button>`).join('')}</div></section>`;return h}function pendHtml(){const f=forYou();if(!f.un.length)return `<p class="empty">${ic('check','xl')}<br>אין אימונים שממתינים לסימון. כל הכבוד!</p>`;return `<p class="sh-lead">לחצו על אימון כדי לסמן אותו. אחרי האישור תחזרו למסך הראשי.</p><div class="group">${f.un.map(u=>`<button class="lrow" data-pend="1" data-sel="${sid(u.w,u.d,u.x.id)}" data-cat="${catOf(u.x.id)}"><i class="dot" style="--c:var(--${u.st==='draft'?'orange':'red'})">${ic(catOf(u.x.id))}</i><span><b>${u.x.n}</b><small>יום ${DAYN[u.d]} ${dm(parse(u.date))} · ${u.x.t||''} · ${u.st==='draft'?'טיוטה, צריך לאשר':'עוד לא סומן'}</small></span>${ic('fwd','chev')}</button>`).join('')}</div>`}function forYouOld(){
   const w=ymd(sunday(new Date())),un=[];
   SCHED.forEach((sl,d)=>{const date=ymd(addDays(parse(w),d));if(date>=todayStr())return;sl.forEach(x=>{if(vis(x.id)&&['draft','none'].includes(apprState(getW(w,d,x))))un.push({d,x})})});
   return{al:alerts(),un};
@@ -1658,13 +1658,13 @@ $('view').addEventListener('click',e=>{
   if(ds.injdel){if(ui.injDel!==ds.injdel){ui.injDel=ds.injdel;render();return}ui.injDel=null;db.doc('injuries/'+ds.injdel).delete().then(()=>setStatus('✓ הרשומה נמחקה')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
   if(ds.mgr){const c=cfg.list.find(x=>x.id===ds.mgr);if(!c||c.email===myEmail)return;accessWrite(()=>db.doc('access/'+c.id).update({admin:!c.admin}));return}
   if(ds.del){if(ui.del!==ds.del){ui.del=ds.del;render();return}ui.del=null;if(ds.del===myEmail)return;accessWrite(()=>db.doc('access/'+ds.del).delete(),'✓ המאמן נמחק');return}
-  if(ds.foryou){openSheet('לתשומת לבך',forYouHtml());return}
+  if(ds.foryou){openSheet('לתשומת לבך',forYouHtml());return}if(ds.pendsheet){openSheet('אימונים שממתינים לסימון',pendHtml());return}
   if(ds.player){openSheet(ds.player,playerHtml(ds.player));return}
   if(ds.mark){const t=new Date().getDay(),w=ymd(sunday(new Date()));ui.week=w;ui.tab=Math.min(t,5);
     const next=t<6?SCHED[t].find(x=>vis(x.id)&&!sessions[sid(w,t,x.id)]&&!getW(w,t,x).cancelled):null;ui.sel=next?sid(w,t,next.id):null;open={};render();scrollTo({top:0});return}
   if(ds.slot){ds.sel=slotTarget(ds.slot)}
   if(ds.tab){onTab(e);return}
-  if(ds.sel){closeSheet();const[w,d]=ds.sel.split('_');ui.week=w;ui.tab=+d;ui.sel=ds.sel;open={};render();scrollTo(0,0)}
+  if(ds.sel){closeSheet();ui.fromPend=ds.pend==='1';const[w,d]=ds.sel.split('_');ui.week=w;ui.tab=+d;ui.sel=ds.sel;open={};render();scrollTo(0,0)}
   else if(ds.back){ui.sel=null;open={};render()}
   else if(ds.pdf){const t=document.title;document.title='דוח נוכחות '+todayStr();const back=()=>{document.title=t;removeEventListener('afterprint',back)};addEventListener('afterprint',back);window.print();setTimeout(back,60000)}else if(ds.range){ui.range=isNaN(+ds.range)?ds.range:+ds.range;render()}
   else if(ds.open){open={[ds.open]:'add'};render();$('in-'+ds.open)?.focus()}
@@ -1684,7 +1684,7 @@ $('view').addEventListener('click',e=>{
     save(s);
   }
   else if(ds.backup){doBackup()}
-  else if(ds.approve){const s=sesByKey(ds.approve);if(s.cancelled)return;save(s,{approve:true})}
+  else if(ds.approve){const s=sesByKey(ds.approve);if(s.cancelled)return;const back=ui.fromPend&&!isMgr();Promise.resolve(save(s,{approve:true})).then(()=>{if(back&&ui.sel===s.id&&sessions[s.id]?.completed===true){ui.fromPend=false;ui.sel=null;open={};const n=new Date();ui.week=ymd(sunday(n));ui.tab=Math.min(n.getDay(),5);render();scrollTo({top:0});setTimeout(()=>setStatus('✓ האימון אושר'),900)}})}
   else if(ds.uncancel){const s=sesByKey(ds.uncancel);s.cancelled=false;s.cancelNote='';save(s)}
   else if(ds.rm!==undefined){const s=sesByKey(ds.k);s.ext.splice(+ds.rm,1);save(s)}
 });
@@ -1794,7 +1794,7 @@ addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('sheet').hidden)
 $('sheet').addEventListener('click',e=>{const b=e.target.closest('button,[data-close-sheet]');if(!b)return;
   if(b.dataset.closeSheet){closeSheet();return}
   if(b.dataset.player){openSheet(b.dataset.player,playerHtml(b.dataset.player));return}
-  if(b.dataset.sel){const[w,d]=b.dataset.sel.split('_');ui.week=w;ui.tab=+d;ui.sel=b.dataset.sel;open={};closeSheet();render();scrollTo({top:0})}});
+  if(b.dataset.sel){ui.fromPend=b.dataset.pend==='1';const[w,d]=b.dataset.sel.split('_');ui.week=w;ui.tab=+d;ui.sel=b.dataset.sel;open={};closeSheet();render();scrollTo({top:0})}});
 $('view').addEventListener('change',e=>{if(e.target.id==='q'){const n=e.target.value.trim();if([...visPlayers(),...(allowed?[]:allExtNames())].includes(n)){openSheet(n,playerHtml(n));e.target.value=''}}});
 
 // Loaded inside the existing app closure. Keep off until Functions and private storage are configured.
