@@ -1693,7 +1693,7 @@ async function doBackup(){
   if(!isMgr()||!db)return;const m=$('backupmsg');m.textContent='אוסף נתונים…';
   try{const out={app:'wingate-attendance',exportedAt:new Date().toISOString(),by:myEmail,collections:{}};
     for(const c of ['sessions','access','config','injuries','events','meetings','plans','goals']){
-      const snap=await db.collection(c).get();out.collections[c]={};snap.docs.forEach(d=>out.collections[c][d.id]=d.data())}
+      out.collections[c]={};if(c==='config'){const r=await db.doc('config/roster').get();if(r.exists)out.collections.config.roster=r.data();continue}const snap=await db.collection(c).get();snap.docs.forEach(d=>out.collections[c][d.id]=d.data())}
     const n=Object.values(out.collections).reduce((a,x)=>a+Object.keys(x).length,0);
     const url=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));
     const a=document.createElement('a');a.href=url;a.download='wingate-backup-'+todayStr()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
