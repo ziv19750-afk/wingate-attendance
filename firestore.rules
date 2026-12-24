@@ -1,0 +1,186 @@
+rules_version = '2';
+
+// Wingate attendance: deny by default, allow only what the app needs.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Signed in with Google and the email is verified
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    function accessPath() {
+      return /databases/$(database)/documents/access/$(myEmail());
+    }
+    // Email appears in the access collection
+    function listed() {
+      return signedIn() && exists(accessPath());
+    }
+    function myAccess() {
+      return get(accessPath()).data;
+    }
+    // A manager is an access entry marked admin: true (no email is written in this file)
+    function isAdmin() {
+      return signedIn() && (
+        listed() && myAccess().get('admin', false) == true
+      );
+    }
+
+    // ---- content checks (v2) ----
+    // only known fields; text and lists of bounded size. Managers are exempt so a restore of an old backup still works.
+    function onlyKeys(allowed) {
+      return request.resource.data.keys().hasOnly(allowed);
+    }
+    function changedOnly(allowed) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowed);
+    }
+    function shape(allowed) {
+      return resource == null ? onlyKeys(allowed) : changedOnly(allowed);
+    }
+    function txt(k, n) {
+      return !(k in request.resource.data)
+        || (request.resource.data[k] is string && request.resource.data[k].size() <= n);
+    }
+    function lst(k, n) {
+      return !(k in request.resource.data)
+        || (request.resource.data[k] is list && request.resource.data[k].size() <= n);
+    }
+    function mp(k, n) {
+      return !(k in request.resource.data)
+        || (request.resource.data[k] is map && request.resource.data[k].size() <= n);
+    }
+    function num(k) {
+      return !(k in request.resource.data) || request.resource.data[k] is number;
+    }
+    function boo(k) {
+      return !(k in request.resource.data) || request.resource.data[k] is bool;
+    }
+    function injuryOk() {
+      return shape(['player','what','from','until','guide','closed','closedOn','appts','ts'])
+        && txt('player',80) && txt('what',2000) && txt('guide',2000) && txt('from',10) && txt('until',10)
+        && txt('closedOn',10) && boo('closed') && lst('appts',200) && num('ts');
+    }
+    function meetingOk() {
+      return shape(['date','notes','tasks','ts'])
+        && txt('date',10) && txt('notes',6000) && lst('tasks',300) && num('ts');
+    }
+    function planOk() {
+      return shape(['date','items','notes','ts'])
+        && txt('date',10) && txt('notes',2000) && mp('items',300) && num('ts');
+    }
+    function goalOk() {
+      return shape(['player','stage','from','until','now','target','gaps','items','ts'])
+        && txt('player',80) && txt('stage',40) && txt('from',10) && txt('until',10)
+        && txt('now',1000) && txt('target',1000) && txt('gaps',1000) && lst('items',200) && num('ts');
+    }
+    function eventOk() {
+      return shape(['title','kind','where','loc','from','until','players','notes','goals','ts'])
+        && txt('title',100) && txt('kind',40) && txt('where',40) && txt('loc',100)
+        && txt('from',10) && txt('until',10) && lst('players',200) && txt('notes',1000) && txt('goals',1000) && num('ts');
+    }
+
+    // Coach allowed on this group (slot)
+    function hasSlot(slot) {
+      return listed() && slot in myAccess().get('slots', []);
+    }
+
+    // A saved session: every save carries rev, one more than the copy it replaced, so a save based on an
+    // old copy (another coach saved in between, or an old version of the app) is refused.
+    function validSession(d) {
+      return d.get('rev', null) is int
+        && (!('completed' in d) || d.completed is bool)
+        && (!('roster' in d) || d.roster is list);
+    }
+    match /sessions/{id} {
+      // one session by its id (also inside a save, before it exists): the group is the third part of the id
+      allow get: if isAdmin() || hasSlot(id.split('_')[2]);
+      allow list: if isAdmin() || hasSlot(resource.data.slot);
+      allow create: if (isAdmin()
+          || (hasSlot(request.resource.data.slot)
+              && request.resource.data.slot == id.split('_')[2]))
+        && validSession(request.resource.data)
+        // a new session starts at rev 1; a manager restoring from a backup may create it with its saved rev
+        && (request.resource.data.get('rev', 0) == 1 || (isAdmin() && request.resource.data.get('rev', 0) >= 1));
+      allow update: if (isAdmin()
+          || (hasSlot(resource.data.slot)
+              && request.resource.data.slot == resource.data.slot))
+        && validSession(request.resource.data)
+        && request.resource.data.get('rev', 0) == resource.data.get('rev', 0) + 1;
+      allow delete: if isAdmin();
+    }
+
+    match /access/{email} {
+      allow read: if isAdmin() || (signedIn() && email == myEmail());
+      // a manager cannot delete their own entry or take away their own admin flag, so the last manager cannot lock themselves out
+      allow delete: if isAdmin() && email != myEmail();
+      // the id is a lowercase email; only known permission fields
+      allow create, update: if isAdmin()
+        && (email != myEmail() || request.resource.data.get('admin', false) == true)
+        && email == email.lower() && email.matches('^[^@/ ]+@[^@/ ]+[.][^@/ ]+$')
+        && shape(['name','slots','admin','injuries','events','meetings','plans','goals'])
+        && txt('name',80) && lst('slots',20) && boo('admin') && boo('injuries')
+        && boo('events') && boo('meetings') && boo('plans') && boo('goals');
+    }
+
+    // Access log: anyone with access adds a line about their own action, stamped with the server time.
+    // Nobody, managers included, can change or delete a line; only managers read it.
+    match /audit/{id} {
+      allow create: if (listed() || isAdmin())
+        && request.resource.data.keys().hasOnly(['by','at','op','col','doc','n'])
+        && request.resource.data.by == myEmail()
+        && request.resource.data.at == request.time
+        && request.resource.data.op in ['create','update','delete','view','export','restore','signin']
+        && request.resource.data.col is string && request.resource.data.col.size() <= 20
+        && (!('doc' in request.resource.data) || (request.resource.data.doc is string && request.resource.data.doc.size() <= 120))
+        && (!('n' in request.resource.data) || request.resource.data.n is int);
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // Injuries are medical information: managers, and people whose access entry has injuries: true
+    function canInjuries() {
+      return isAdmin() || (listed() && myAccess().get('injuries', false) == true);
+    }
+    match /injuries/{id} {
+      allow read, delete: if canInjuries();
+      allow create, update: if canInjuries() && (isAdmin() || injuryOk());
+    }
+
+    // A section permission: managers, and people whose access entry has that section turned on
+    function hasFlag(f) {
+      return listed() && myAccess().get(f, false) == true;
+    }
+
+    // Annual calendar: everyone with access reads it; managers and people with the events permission change it
+    match /events/{id} {
+      allow read: if isAdmin() || listed();
+      allow delete: if isAdmin() || hasFlag('events');
+      allow create, update: if isAdmin() || (hasFlag('events') && eventOk());
+    }
+    // Support meeting: people with access add, edit and delete meetings and tasks
+    match /meetings/{id} {
+      allow read, delete: if isAdmin() || hasFlag('meetings');
+      allow create, update: if isAdmin() || (hasFlag('meetings') && meetingOk());
+    }
+    // Fortnightly plan
+    match /plans/{id} {
+      allow read, delete: if isAdmin() || hasFlag('plans');
+      allow create, update: if isAdmin() || (hasFlag('plans') && planOk());
+    }
+    // Player goals
+    match /goals/{id} {
+      allow read, delete: if isAdmin() || hasFlag('goals');
+      allow create, update: if isAdmin() || (hasFlag('goals') && goalOk());
+    }
+
+    match /config/roster {
+      allow read: if isAdmin() || listed();
+      allow write: if isAdmin()
+        && (request.resource == null || shape(['big','small','noFitness','coaches']));
+    }
+  }
+}
