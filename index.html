@@ -746,7 +746,7 @@ let authState='loading',accessState='loading',authUser=null,myEmail=null,me=null
 let cfg={list:[]},cfgReady=false,rosterReady=false;
 const vis=id=>!allowed||allowed.has(id);
 const isMgr=()=>me?.admin===true;
-/* access log: one line per sensitive action (who, what, which part). The server stamps the time; nobody can change or delete a line; only managers read it. */ const auditDone=new Set(),auditQ=new Map(),AUDIT_WAIT=[0,2000,8000,30000];let auditSess='',auditBad=0; /* access log: every event gets a fixed id, is kept (per user, without medical text) until the server confirms it, and is retried a few times; a duplicate id is rejected by the rules */ function auditNewId(){return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)} function auditKey(){return 'wgAuditQ:'+(myEmail||'')} function auditSave(){try{const a=[...auditQ.values()].map(x=>x.d0).slice(-50);if(a.length)localStorage.setItem(auditKey(),JSON.stringify(a));else localStorage.removeItem(auditKey())}catch(e){}} function auditLoad(){try{const a=JSON.parse(localStorage.getItem(auditKey())||'[]');if(Array.isArray(a))for(const d0 of a)if(d0&&typeof d0.id==='string'&&!auditQ.has(d0.id))auditQ.set(d0.id,{d0,tries:0})}catch(e){}} function audit(op,col,doc,n,id,onFail){try{if(!myEmail)return;const d0={id:id||auditNewId(),op,col:String(col).slice(0,20)};if(doc)d0.doc=String(doc).slice(0,120);if(Number.isInteger(n))d0.n=n;let it=auditQ.get(d0.id);if(it){if(onFail)it.onFail=onFail;if(!it.busy){it.tries=0;auditSend(it)}return}it={d0,tries:0,onFail};auditQ.set(d0.id,it);auditSave();auditSend(it)}catch(e){}} function auditSend(it){if(!db||!myEmail||accessState!=='ok'||it.busy||it.timer)return;it.busy=true;it.tries++;const d={by:myEmail,at:firebase.firestore.FieldValue.serverTimestamp(),op:it.d0.op,col:it.d0.col};if(it.d0.doc)d.doc=it.d0.doc;if(Number.isInteger(it.d0.n))d.n=it.d0.n;const mine=myEmail; db.collection('audit').doc(it.d0.id).set(d).then(()=>{it.busy=false;if(mine===myEmail)auditDoneOk(it)},e=>{it.busy=false;if(mine!==myEmail)return; /* a repeat attempt that is refused means the first one already landed (the rules allow create only) */ if(e&&e.code==='permission-denied'&&it.tries>1){auditDoneOk(it);return} if(it.tries<AUDIT_WAIT.length){it.timer=setTimeout(()=>{it.timer=null;auditSend(it)},AUDIT_WAIT[it.tries]);return} auditBad++;if(it.onFail)it.onFail();setStatus('רישום ביומן הגישה נכשל. הוא יישלח שוב בכניסה הבאה. אם זה חוזר, פנו לזיו.',true)})} function auditDoneOk(it){auditQ.delete(it.d0.id);auditSave()} function auditFlush(){for(const it of auditQ.values())if(!it.busy&&!it.timer){it.tries=0;auditSend(it)}} function auditReset(){for(const it of auditQ.values())if(it.timer)clearTimeout(it.timer);auditQ.clear();auditDone.clear();auditSess=auditNewId();auditBad=0} function auditOnce(op,col){const k=op+'|'+col;if(auditDone.has(k))return;auditDone.add(k);audit(op,col,null,null,auditSess+'-'+op+'-'+col,()=>auditDone.delete(k))} globalThis.addEventListener?.('online',()=>auditFlush()); // the injuries list is medical information: only managers and people given injuries access may see it
+/* access log: one line per sensitive action (who, what, which part). The server stamps the time; nobody can change or delete a line; only managers read it. */ const auditDone=new Set(),auditQ=new Map(),AUDIT_WAIT=[0,2000,8000,30000];let auditSess='',auditBad=0; /* access log: every event gets a fixed id, is kept (per user, without medical text) until the server confirms it, and is retried a few times; a duplicate id is rejected by the rules */ function auditNewId(){return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)} function auditKey(){return 'wgAuditQ:'+(myEmail||'')} function auditSave(){try{const a=[...auditQ.values()].map(x=>x.d0).slice(-50);if(a.length)localStorage.setItem(auditKey(),JSON.stringify(a));else localStorage.removeItem(auditKey())}catch(e){}} function auditLoad(){try{const a=JSON.parse(localStorage.getItem(auditKey())||'[]');if(Array.isArray(a))for(const d0 of a)if(d0&&typeof d0.id==='string'&&!auditQ.has(d0.id))auditQ.set(d0.id,{d0,tries:0})}catch(e){}} function audit(op,col,doc,n,id,onFail){try{if(!myEmail)return;const d0={id:id||auditNewId(),op,col:String(col).slice(0,20)};if(doc)d0.doc=String(doc).slice(0,120);if(Number.isInteger(n))d0.n=n;let it=auditQ.get(d0.id);if(it){if(onFail)it.onFail=onFail;if(!it.busy){it.tries=0;auditSend(it)}return}it={d0,tries:0,onFail};auditQ.set(d0.id,it);auditSave();auditSend(it)}catch(e){}} function auditSend(it){if(!db||!myEmail||accessState!=='ok'||it.busy||it.timer)return;it.busy=true;it.tries++;const d={by:myEmail,at:firebase.firestore.FieldValue.serverTimestamp(),op:it.d0.op,col:it.d0.col};if(it.d0.doc)d.doc=it.d0.doc;if(Number.isInteger(it.d0.n))d.n=it.d0.n;const mine=myEmail; db.collection('audit').doc(it.d0.id).set(d).then(()=>{it.busy=false;if(mine===myEmail)auditDoneOk(it)},e=>{it.busy=false;if(mine!==myEmail)return; /* permission-denied alone is not proof of a prior create. But after an earlier attempt failed ambiguously (network, timeout) the line may have landed, and the create-only rules then refuse the retry: treat that as done. A first-time refusal keeps the line pending. */ if(e&&e.code==='permission-denied'&&it.d0.sent){auditDoneOk(it);return} if(!(e&&e.code==='permission-denied')&&!it.d0.sent){it.d0.sent=true;auditSave()} if(it.tries<AUDIT_WAIT.length){it.timer=setTimeout(()=>{it.timer=null;auditSend(it)},AUDIT_WAIT[it.tries]);return} auditBad++;if(it.onFail)it.onFail();setStatus('רישום ביומן הגישה נכשל. הוא יישלח שוב בכניסה הבאה. אם זה חוזר, פנו לזיו.',true)})} function auditDoneOk(it){auditQ.delete(it.d0.id);auditSave()} function auditFlush(){for(const it of auditQ.values())if(!it.busy&&!it.timer){it.tries=0;auditSend(it)}} function auditReset(){for(const it of auditQ.values())if(it.timer)clearTimeout(it.timer);auditQ.clear();auditDone.clear();auditSess=auditNewId();auditBad=0} function auditOnce(op,col){const k=op+'|'+col;if(auditDone.has(k))return;auditDone.add(k);audit(op,col,null,null,auditSess+'-'+op+'-'+col,()=>auditDone.delete(k))} globalThis.addEventListener?.('online',()=>auditFlush()); // the injuries list is medical information: only managers and people given injuries access may see it
 const canInj=()=>isMgr()||me?.injuries===true;
 // support meeting and fortnightly plan: managers, and people given that section in their access entry
 const canMeet=()=>isMgr()||me?.meetings===true,canPlan=()=>isMgr()||me?.plans===true,canGoals=()=>isMgr()||me?.goals===true,canEvents=()=>isMgr()||me?.events===true;
@@ -828,6 +828,7 @@ function resetSessionSync(){
   for(const map of [srvSes,saveQ])Object.keys(map).forEach(id=>delete map[id]);
 }
 function syncLabel(){
+  if(Object.values(saveQ).some(q=>q.failed&&q.n))return setStatus('יש שמירות שנכשלו. הסימונים נשמרו זמנית במסך האימון; חזרו אליו ונסו לשמור שוב.',true);
   if(!sessionOnline)return setStatus('ממתין לעדכון אימונים מהשרת…');
   if(!rosterOnline||!eventsOnline)return setStatus('ממתין לעדכון הסגל ולוח התחרויות מהשרת…');
   if(Object.values(saveQ).some(q=>q.n))return setStatus('שומר נוכחות…');
@@ -840,7 +841,7 @@ const CONTENT=['absent','present','ext','coach','cancelled','cancelNote','away']
 function sesChanges(before,after){
   const ch={set:{},del:[],maps:{}},keys=new Set([...Object.keys(before),...Object.keys(after)]);
   keys.forEach(k=>{if(k==='rev'||k==='ts'||k==='id')return;
-    if(k==='absent'||k==='present')return;
+    if(k==='absent'||k==='present'||k==='ext')return;
     if(JSON.stringify(before[k])===JSON.stringify(after[k]))return;
     if(k in after)ch.set[k]=after[k];else ch.del.push(k)});
 
@@ -861,75 +862,190 @@ function sesChanges(before,after){
     present[p]=isAbsent?null:(mark??null);
   });
   if(Object.keys(absent).length)ch.maps={absent,present};
+  if(!sameSesValue(before.ext||[],after.ext||[])){
+    const oldGuests=guestIndex(before.ext),guests=guestIndex(after.ext);
+    ch.guests=[];
+    for(const k of new Set([...oldGuests.keys(),...guests.keys()])){
+      const old=oldGuests.get(k),next=guests.get(k);
+      if(!sameSesValue(old,next))ch.guests.push({key:k,before:old,after:next});
+    }
+  }
   return ch;
+}
+// Stable structural comparison; object property order is not a Firestore value change.
+function sesCanonical(v){
+  if(Array.isArray(v))return v.map(sesCanonical);
+  if(v&&typeof v==='object')return Object.fromEntries(Object.keys(v).sort().map(k=>[k,sesCanonical(v[k])]));
+  return v;
+}
+const sameSesValue=(a,b)=>JSON.stringify(sesCanonical(a))===JSON.stringify(sesCanonical(b));
+function sesConflict(message){return Object.assign(new Error(message),{code:'session-conflict'})}
+const guestName=n=>typeof n==='string'?n.trim().replace(/\s+/g,' '):'';
+function guestIndex(list=[]){
+  const guests=new Map();
+  for(const e of list||[]){
+    const key=guestName(e?.n);
+    if(!key||guests.has(key))throw sesConflict('יש שמות אקסטרנים זהים או חסרים. יש לעדכן את הרשימה לפני שינוי.');
+    guests.set(key,e);
+  }
+  return guests;
+}
+// Use the existing guest name as identity; no schema or rules change.
+// Concurrent additions of different names merge; ambiguous/same-name conflicting edits stop.
+function mergeGuests(list,changes){
+  const guests=guestIndex(list);
+  for(const {key,before,after} of changes){
+    const current=guests.get(key);
+    if(sameSesValue(current,after))continue;
+    if(!sameSesValue(current,before))throw sesConflict('רשימת האקסטרנים עודכנה במקביל. יש לבדוק אותה מחדש.');
+    if(after===undefined)guests.delete(key);else guests.set(key,JSON.parse(JSON.stringify(after)));
+  }
+  return [...guests.values()];
 }
 function applyChanges(base,ch,approve){
   const x=JSON.parse(JSON.stringify(base));
   Object.entries(ch.maps).forEach(([k,m])=>{const o={...(x[k]||{})};Object.entries(m).forEach(([p,v])=>{if(v===null)delete o[p];else o[p]=v});
     if(k==='present'&&!Object.keys(o).length)delete x.present;else x[k]=o});
   Object.assign(x,JSON.parse(JSON.stringify(ch.set)));ch.del.forEach(k=>delete x[k]);
+  if(ch.guests?.length)x.ext=mergeGuests(x.ext,ch.guests);
   // a change to the marking of an approved session makes it a draft again
-  if(!approve&&CONTENT.some(k=>k in ch.set||ch.del.includes(k)||k in ch.maps)){x.completed=false;delete x.completedBy;delete x.completedOn;delete x.roster}
+  if(!approve&&(ch.guests?.length||CONTENT.some(k=>k in ch.set||ch.del.includes(k)||k in ch.maps))){x.completed=false;delete x.completedBy;delete x.completedOn;delete x.roster}
   if(!x.absent)x.absent={};if(!x.ext)x.ext=[];
   return x;
+}
+// An approval belongs to exactly the attendance and event/roster state the coach saw.
+// Keep the token local; do not add it to a document or a network request.
+function approvalView(ses,slot){
+  const v=slot?withEvents({...ses,completed:false},ymd(addDays(parse(ses.week),ses.day)),slot):ses;
+  return {absent:v.absent||{},present:v.present||{},away:v.away||{},roster:slot?[...slotPlayers(slot)]:[],ext:ses.ext||[],coach:ses.coach||'',cancelled:!!ses.cancelled,cancelNote:ses.cancelNote||''};
+}
+function approvalToken(ses,slot){
+  return JSON.stringify(sesCanonical({exists:!!sessions[ses.id],rev:ses.rev||0,view:approvalView(ses,slot)}));
+}
+function sessionContent(s){
+  const v={...s,absent:s.absent||{},ext:s.ext||[]};delete v.rev;delete v.ts;
+  if(v.present&&!Object.keys(v.present).length)delete v.present;
+  return v;
+}
+// A retry after an ambiguous network failure may never silently undo another coach's change.
+function retryCompatible(cur,job){
+  const {before,after,ch}=job;
+  for(const p of Object.keys(ch.maps.absent||{})){
+    const pick=s=>[s.absent?.[p]??null,s.present?.[p]??null];
+    if(!sameSesValue(pick(cur),pick(before))&&!sameSesValue(pick(cur),pick(after)))return false;
+  }
+  for(const k of [...Object.keys(ch.set),...ch.del]){
+    if(!sameSesValue(cur[k],before[k])&&!sameSesValue(cur[k],after[k]))return false;
+  }
+  if(cur.completed!==before.completed&&cur.completed!==after.completed)return false;
+  // A newly approved remote session must be reviewed before an old failed edit reopens it.
+  if(cur.completed===true&&!sameSesValue(sessionContent(cur),sessionContent(before)))return false;
+  return true;
 }
 function save(ses,opt={}){
   if(db&&(!sessionOnline||!rosterOnline||(opt.approve&&!eventsOnline))){
     setStatus('השינוי לא נשמר. יש להמתין לסנכרון האימונים, הסגל והתחרויות ולנסות שוב.',true);
-    render();return Promise.resolve();
+    render();return Promise.resolve(false);
   }
-  const epoch=syncEpoch;
+  if(saveQ[ses.id]?.failed){
+    syncLabel();render();return Promise.resolve(false);
+  }
+  const hadBefore=!!sessions[ses.id];
   const before=JSON.parse(JSON.stringify(sessions[ses.id]||blank(ses.week,ses.day,ses.slot)));
-  if(!ses.coach){const dc=defCoach(ses.day,ses.slot);if(dc)ses.coach=dc;else if(me&&me.name)ses.coach=me.name}
+  let seenApproval=null;
   if(opt.approve){
     const slot=SCHED[ses.day].find(x=>x.id===ses.slot);
-    // freeze what the coach approved: the players of the group today, and absences from the competitions board
-    const v=slot?withEvents({...ses,completed:false},ymd(addDays(parse(ses.week),ses.day)),slot):ses;
-    ses.absent={...v.absent};if(v.away)ses.away={...v.away};
-    ses.roster=slot?[...slotPlayers(slot)]:[];ses.completed=true;ses.completedBy=me?.name||myEmail||'';ses.completedOn=todayStr();
+    if(ses.cancelled||!slot||(opt.token!==undefined&&opt.token!==approvalToken(before,slot))){
+      setStatus('האימון השתנה מאז שהוצג. בדקו שוב את הסימונים ואשרו מחדש.',true);render();return Promise.resolve(false);
+    }
+    seenApproval=approvalView(before,slot);
+  }
+  if(!ses.coach){const dc=defCoach(ses.day,ses.slot);if(dc)ses.coach=dc;else if(me&&me.name)ses.coach=me.name}
+  if(opt.approve){
+    const slot=SCHED[ses.day].find(x=>x.id===ses.slot),v=approvalView(ses,slot);
+    ses.absent={...v.absent};if(Object.keys(v.away).length)ses.away={...v.away};else delete ses.away;
+    ses.roster=v.roster;ses.completed=true;ses.completedBy=me?.name||myEmail||'';ses.completedOn=todayStr();
   }else{
     ses.completed=false;delete ses.completedBy;delete ses.completedOn;delete ses.roster;
   }
-  const ch=sesChanges(before,ses);
-  const local=applyChanges(before,ch,opt.approve);local.rev=(before.rev||0)+1;local.ts=Date.now();
-  sessions[ses.id]=local;render();
-  if(!db)return Promise.resolve();
-  const ref=db.doc('sessions/'+ses.id);let merged=null,other=false;
-  const run=()=>{
-    if(epoch!==syncEpoch||q.failed)return;
-    return db.runTransaction(async tx=>{
-      const s=await tx.get(ref),cur=s.exists?{...s.data()}:blank(ses.week,ses.day,ses.slot);
-      if(epoch!==syncEpoch)return;
-      other=s.exists&&(cur.rev||0)!==(before.rev||0);
-      merged=applyChanges(cur,ch,opt.approve);merged.id=ses.id;merged.rev=(cur.rev||0)+1;merged.ts=Date.now();
-      if(!merged.completed&&merged.completed!==false)merged.completed=false;
-      tx.set(ref,merged);
-    });
-  };
-  const q=saveQ[ses.id]||{n:0,p:Promise.resolve()};saveQ[ses.id]=q;q.n++;
-  syncLabel();
-  q.p=q.p.then(run).then(()=>{
-    if(epoch!==syncEpoch||q.failed||!merged)return;
-    // A newer snapshot may have arrived while the acknowledgement was in flight.
-    if((srvSes[ses.id]?.rev||0)<=merged.rev)srvSes[ses.id]=merged;
-    if(q.n===1){
-      sessions[ses.id]=JSON.parse(JSON.stringify(srvSes[ses.id]));
-      setStatus((opt.approve?'✓ האימון אושר':'✓ נשמר')+(other?' · כולל עדכון מקביל':''));
+  let ch,local;
+  try{ch=sesChanges(before,ses);local=applyChanges(before,ch,opt.approve)}
+  catch(e){setStatus('השינוי לא נשמר. '+e.message,true);render();return Promise.resolve(false)}
+  local.rev=(before.rev||0)+1;local.ts=Date.now();
+  sessions[ses.id]=local;
+  if(!db){render();return Promise.resolve(true)}
+  const q=saveQ[ses.id]||{n:0,items:[],running:false,failed:false};saveQ[ses.id]=q;
+  q.items.push({before,hadBefore,after:JSON.parse(JSON.stringify(ses)),ch,approve:!!opt.approve,seenApproval,attempted:null,retry:false});
+  q.n=q.items.length;render();
+  return drainSession(ses.id,q);
+}
+function drainSession(id,q){
+  if(q.running)return q.p;
+  const epoch=syncEpoch,ref=db.doc('sessions/'+id);q.running=true;syncLabel();
+  q.p=Promise.resolve().then(async()=>{
+    while(epoch===syncEpoch&&q.items.length&&!q.failed){
+      const job=q.items[0];let merged=null,other=false;
+      try{
+        await db.runTransaction(async tx=>{
+          const snap=await tx.get(ref),cur=snap.exists?{...snap.data(),id}:blank(job.before.week,job.before.day,job.before.slot);
+          if(epoch!==syncEpoch)return;
+          // A previous attempt may have committed but lost its acknowledgement. Exact revision/content
+          // proves that replaying is unnecessary. A newer revision is never assumed to be that attempt.
+          if(job.retry&&job.attempted&&snap.exists&&sameSesValue(cur,job.attempted)){merged=cur;return}
+          if(job.hadBefore&&!snap.exists)throw sesConflict('האימון נמחק מאז שנפתח.');
+          if(job.approve){
+            const slot=SCHED[job.before.day].find(x=>x.id===job.before.slot);
+            if(cur.cancelled||snap.exists!==job.hadBefore||(cur.rev||0)!==(job.before.rev||0)||!sameSesValue(sessionContent(cur),sessionContent(job.before))||
+              !sameSesValue(approvalView(cur,slot),job.seenApproval))
+              throw sesConflict('האימון, הסגל או התחרויות השתנו. יש לעיין מחדש לפני אישור.');
+          }else if((cur.cancelled&&!job.before.cancelled&&!job.after.cancelled)||(job.retry&&!retryCompatible(cur,job))){
+            throw sesConflict('האימון שונה במקביל. יש לעיין מחדש לפני ניסיון נוסף.');
+          }
+          other=snap.exists&&(cur.rev||0)!==(job.before.rev||0);
+          merged=applyChanges(cur,job.ch,job.approve);
+          // Never write a contradictory cancelled + approved session.
+          if(merged.cancelled&&merged.completed===true)throw sesConflict('אימון שבוטל אינו ניתן לאישור.');
+          merged.id=id;merged.rev=(cur.rev||0)+1;merged.ts=Date.now();
+          if(!merged.completed&&merged.completed!==false)merged.completed=false;
+          job.attempted=JSON.parse(JSON.stringify(merged));tx.set(ref,merged);
+        });
+        if(epoch!==syncEpoch||!merged)return false;
+        if((srvSes[id]?.rev||0)<=merged.rev)srvSes[id]=merged;
+        q.items.shift();q.n=q.items.length;
+        if(!q.n){
+          sessions[id]=JSON.parse(JSON.stringify(srvSes[id]));
+          setStatus((job.approve?'✓ האימון אושר':'✓ נשמר')+(other?' · כולל עדכון מקביל':''));
+        }
+      }catch(e){
+        if(epoch!==syncEpoch)return false;
+        q.failed=true;q.reason=e.code==='session-conflict'?e.message:'השמירה נכשלה ('+errText(e)+').';
+        for(const queued of q.items)queued.retry=true;
+        setStatus(q.reason+' הסימונים הממתינים עדיין במסך האימון. נסו שוב, או טענו את מצב השרת לאחר בדיקה.',true);
+        return false;
+      }
     }
-  },e=>{
-    if(epoch!==syncEpoch)return;
-    q.failed=true;
-    const back=srvSes[ses.id];
-    if(back)sessions[ses.id]=JSON.parse(JSON.stringify(back));else delete sessions[ses.id];
-    setStatus('השמירה נכשלה ('+errText(e)+'). שינויים ממתינים באימון הזה לא נשמרו. בדקו את הסימונים ונסו שוב.',true);
+    return epoch===syncEpoch&&!q.failed&&!q.n;
   }).finally(()=>{
-    q.n--;
+    q.running=false;
     if(epoch!==syncEpoch)return;
-    if(!q.n)delete saveQ[ses.id];
-    if(!q.failed&&(!sessionOnline||!rosterOnline||!eventsOnline||Object.values(saveQ).some(v=>v.n)))syncLabel();
+    if(!q.n&&saveQ[id]===q)delete saveQ[id];
+    if(q.failed||!sessionOnline||!rosterOnline||!eventsOnline||Object.values(saveQ).some(v=>v.n))syncLabel();
     render();
   });
   return q.p;
+}
+function retrySession(id){
+  const q=saveQ[id];if(!q?.failed||q.running||!db)return Promise.resolve(false);
+  if(!sessionOnline||!rosterOnline||(q.items.some(x=>x.approve)&&!eventsOnline)){
+    setStatus('אין עדיין חיבור מאומת לשרת. הסימונים לא נמחקו; נסו שוב לאחר הסנכרון.',true);return Promise.resolve(false);
+  }
+  q.failed=false;return drainSession(id,q);
+}
+function discardSession(id){
+  const q=saveQ[id];if(!q?.failed||q.running||!sessionOnline)return false;
+  if(!window.confirm('לטעון את מצב השרת ולוותר על הסימונים הממתינים שלא נשמרו באימון הזה?'))return false;
+  delete saveQ[id];if(srvSes[id])sessions[id]=JSON.parse(JSON.stringify(srvSes[id]));else delete sessions[id];
+  syncLabel();render();return true;
 }
 function setStatus(t,bad){const s=$('status');s.textContent=t;s.className=bad?'bad':t.startsWith('✓')?'ok':''}
 
@@ -1008,7 +1124,7 @@ async function accessWrite(fn,okMsg,op,who){
 }
 function safeRender(){
   const a=document.activeElement;
-  if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')&&$('view').contains(a)){pending=true;return}
+  if(a&&(['INPUT','TEXTAREA','SELECT'].includes(a.tagName)||(a.tagName==='BUTTON'&&a.closest?.('form')))&&$('view').contains(a)){pending=true;return}
   render();
 }
 document.addEventListener('focusout',()=>{if(pending)setTimeout(()=>{if(pending){pending=false;safeRender()}},150)});
@@ -1089,7 +1205,7 @@ function card(d,slot){
     const inj=injuredOn(p,ymd(addDays(parse(ui.week),d)));
     const here=!v&&!!(recorded(sessions[key])||ses.present?.[p]);
     return `<li class="p wPlayer${v?' out':''}"><span class="nm">${esc(p)}${inj?'<span class="tag no">פצוע/ה</span>':''}${ses.away&&ses.away[p]?`<span class="tag">${esc(ses.away[p])}</span>`:''}${sec?'<span class="tag no">פעם שנייה ברצף</span>':''}</span><span class="wBtns"><button data-quick="yes" data-k="${key}" data-person="${esc(p)}" aria-pressed="${here}" aria-label="${esc(p)} הגיע/ה">✓ הגיע</button><button data-quick="no" data-k="${key}" data-person="${esc(p)}" aria-pressed="${!!v}" aria-label="${esc(p)} נעדר/ה">× נעדר</button></span>${v?`<span class="pick"><select class="st" data-k="${key}" data-reg="${esc(p)}"${ses.away&&ses.away[p]?' data-ev="1"':''} aria-label="סיבת ההיעדרות של ${esc(p)}">${opts(v)}</select>${ic('down')}</span>`:''}</li>`}).join('');
-  const exts=ses.ext.map((e,i)=>`<li class="p${e.st==='out'?' out':''}"><span class="nm">${esc(e.n)}${isReg(e.n)?'<span class="tag">קבוע · תוספת</span>':''}</span><span class="row"><span class="pick"><select class="st" data-k="${key}" data-ext="${i}" aria-label="סטטוס ${esc(e.n)}"><option value="in"${e.st!=='out'?' selected':''}>מגיע</option><option value="out"${e.st==='out'?' selected':''}>לא הגיע</option></select>${ic('down')}</span><button class="rm" data-k="${key}" data-rm="${i}" aria-label="הסרת ${esc(e.n)}">${ic('x')}</button></span></li>`).join('');
+  const exts=ses.ext.map((e,i)=>`<li class="p${e.st==='out'?' out':''}"><span class="nm">${esc(e.n)}${isReg(e.n)?'<span class="tag">קבוע · תוספת</span>':''}</span><span class="row"><span class="pick"><select class="st" data-k="${key}" data-ext="${i}" data-ext-name="${esc(e.n)}" aria-label="סטטוס ${esc(e.n)}"><option value="in"${e.st!=='out'?' selected':''}>מגיע</option><option value="out"${e.st==='out'?' selected':''}>לא הגיע</option></select>${ic('down')}</span><button class="rm" data-k="${key}" data-rm="${i}" data-ext-name="${esc(e.n)}" aria-label="הסרת ${esc(e.n)}">${ic('x')}</button></span></li>`).join('');
   const addOpen=open[key]==='add',canOpen=open[key]==='cancel';
   const sugg=[...new Set([...GROUPS.a.p.filter(p=>!sesPlayers(ses,slot).includes(p)),...allExtNames()])].filter(x=>!ses.ext.some(e=>e.n===x));
   const exIn=distinctExtras(ses,sesPlayers(ses,slot)).filter(e=>e.st!=='out').length,tn=tally(ses,slot),filled=tn.total-tn.left;
@@ -1115,11 +1231,13 @@ function card(d,slot){
   </article>`;
 }
 function apprRow(ses,d){
-  const date=ymd(addDays(parse(ui.week),d)),ap=apprState(ses),s=sessions[ses.id];
+  const date=ymd(addDays(parse(ui.week),d)),ap=apprState(ses),s=sessions[ses.id],q=saveQ[ses.id];
+  if(q?.failed)return `<div class="appr"><span role="alert">${esc(q.reason||'השמירה נכשלה')} · ${q.n} שינויים ממתינים</span><button type="button" class="big wide" data-retry-ses="${ses.id}">ניסיון שמירה נוסף</button><button type="button" class="linkbtn" data-discard-ses="${ses.id}">טעינת מצב השרת (וויתור על סימונים שלא נשמרו)</button></div>`;
+  if(q?.n)return '<div class="appr"><span role="status">שומר סימונים…</span></div>';
   if(ap==='cancel')return '';
   if(ap==='ok')return `<div class="appr ok">${ic('check')}<span>האימון אושר${s.completedBy?' · '+esc(s.completedBy):''}${s.completedOn?' · '+fmtD(s.completedOn):''}. שינוי יחזיר אותו לטיוטה.</span></div>`;
   const msg=ap==='draft'?'סומן ועוד לא אושר.':ap==='old'?'סומן לפני שהיה אישור אימון. אפשר לאשר עכשיו.':'עוד לא סומן. אם כולם הגיעו, אפשר פשוט לאשר.';
-  return `<div class="appr"><span>${msg}</span><button class="big wide" data-confirm-session="${ses.id}" data-approve="${ses.id}">אישור האימון</button></div>`;
+  return `<div class="appr"><span>${msg}</span><button class="big wide" data-confirm-session="${ses.id}" data-approve="${ses.id}" data-approve-token="${esc(approvalToken(s||ses,SCHED[d].find(x=>x.id===ses.slot)))}">אישור האימון</button></div>`;
 }
 function allExtNames(){const s=new Set();Object.values(sessions).forEach(x=>(x.ext||[]).forEach(e=>{if(!isReg(e.n))s.add(e.n)}));return[...s]}
 
@@ -1135,7 +1253,7 @@ function coachNames(){return[...new Set([...Object.values(sessions).map(x=>x.coa
 function lastCoach(slot,before){let b=null;Object.values(sessions).forEach(x=>{if(x.slot===slot&&x.coach&&x.id<before&&(!b||x.id>b.id))b=x});return b?.coach||''}
 function tile(w,d,slot){
   const ses=getW(w,d,slot),n=countOf(ses,slot),date=ymd(addDays(parse(w),d)),t=todayStr(),c=catOf(slot.id);
-  const ap=apprState(ses),st=ap==='cancel'?['no','בוטל']:ap==='ok'?['ok','✓ אושר']:ap==='draft'?['warn','טיוטה · לאישור']:ap==='old'?['ok','סומן (לפני אישור)']:date<t?['warn','לא סומן']:date===t?['warn','ממתין לסימון']:['','מתוכנן'];
+  const ap=apprState(ses),q=saveQ[ses.id],st=q?.failed?['no','שמירה נכשלה']:q?.n?['warn','שומר סימונים…']:ap==='cancel'?['no','בוטל']:ap==='ok'?['ok','✓ אושר']:ap==='draft'?['warn','טיוטה · לאישור']:ap==='old'?['ok','סומן (לפני אישור)']:date<t?['warn','לא סומן']:date===t?['warn','ממתין לסימון']:['','מתוכנן'];
   const coach=ses.coach||defCoach(d,slot.id)||lastCoach(slot.id,ses.id);
   const C=2*Math.PI*24,off=ses.cancelled?C:C*(1-Math.min(n,MAX)/MAX);
   return `<button class="tile${ses.cancelled?' x':''}" data-cat="${c}" data-sel="${ses.id}" aria-label="${slot.n}, ${ses.cancelled?'בוטל':n+' מתוך '+MAX}, ${st[1]}">
@@ -1787,7 +1905,7 @@ $('view').addEventListener('change',e=>{
     if(t.value){ses.absent[p]=t.value;delete ses.present[p]}
     else{delete ses.absent[p];if(t.dataset.ev)ses.present[p]=true}
     if(!Object.keys(ses.present).length)delete ses.present}
-  else ses.ext[+t.dataset.ext].st=t.value;
+  else{const matches=ses.ext.filter(x=>guestName(x.n)===guestName(t.dataset.extName));if(matches.length!==1){setStatus('האקסטרני השתנה. בדקו את הרשימה מחדש.',true);render();return}matches[0].st=t.value}
   save(ses);
 });
 $('wnav').addEventListener('click',e=>{
@@ -1844,7 +1962,7 @@ $('view').addEventListener('click',e=>{
   if(ds.apptadd){ui.apptFor=ds.apptadd;render();return}
   if(ds.apptcancel){ui.apptFor=null;render();return}
   if(ds.apptdel){const[iid,aid]=ds.apptdel.split('|');const x=INJ.find(y=>y.id===iid);if(!x)return;
-    db.doc('injuries/'+iid).update({appts:(x.appts||[]).filter(a=>a.id!==aid),ts:Date.now()}).then(()=>audit('update','injuries',iid)).then(()=>setStatus('✓ התור נמחק')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
+    editItems('injuries/'+iid,'appts',rows=>{if(!rows.some(a=>a.id===aid))throw new Error('התור כבר לא קיים');return rows.filter(a=>a.id!==aid)}).then(()=>audit('update','injuries',iid)).then(()=>setStatus('✓ התור נמחק')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
   if(ds.injedit){ui.injEdit=ds.injedit;ui.injDel=null;render();$('ij-player')?.focus();return}
   if(ds.injcancel){ui.injEdit=null;render();return}
 if(ds.rkp!=null){ui.rkOpen=ui.rkOpen===ds.rkp?null:ds.rkp;render();return}if(ds.injheal){ui.injDel=null;db.doc('injuries/'+ds.injheal).update({closed:true,closedOn:todayStr(),ts:Date.now()}).then(()=>audit('update','injuries',ds.injheal)).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return} if(ds.injreopen){ui.injDel=null;db.doc('injuries/'+ds.injreopen).update({closed:false,ts:Date.now()}).then(()=>audit('update','injuries',ds.injreopen)).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return} if(ds.injdel){if(ui.injDel!==ds.injdel){ui.injDel=ds.injdel;render();return}ui.injDel=null;db.doc('injuries/'+ds.injdel).delete().then(()=>audit('delete','injuries',ds.injdel)).then(()=>setStatus('✓ הרשומה נמחקה')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return} if(ds.mgr){const c=cfg.list.find(x=>x.id===ds.mgr);if(!c||c.email===myEmail)return;accessWrite(()=>db.doc('access/'+c.id).update({admin:!c.admin}),'','update',c.id);return} if(ds.auditload){loadAudit();return} if(ds.del){if(ui.del!==ds.del){ui.del=ds.del;render();return}ui.del=null;if(ds.del===myEmail)return;accessWrite(()=>db.doc('access/'+ds.del).delete(),'✓ המאמן נמחק','delete',ds.del);return}
@@ -1878,9 +1996,11 @@ if(ds.rkp!=null){ui.rkOpen=ui.rkOpen===ds.rkp?null:ds.rkp;render();return}if(ds.
     save(s);
   }
   else if(ds.backup){doBackup()}
-else if(ds.rscheck){rsCheck()} else if(ds.rsgo){rsGo()} else if(ds.rscancel){rsClear()}   else if(ds.approve){const s=sesByKey(ds.approve);if(s.cancelled)return;const back=ui.fromPend&&!isMgr();Promise.resolve(save(s,{approve:true})).then(()=>{if(back&&ui.sel===s.id&&sessions[s.id]?.completed===true){ui.fromPend=false;ui.sel=null;open={};const n=new Date();ui.week=ymd(sunday(n));ui.tab=Math.min(n.getDay(),5);render();scrollTo({top:0});setTimeout(()=>setStatus('✓ האימון אושר'),900)}})}
+else if(ds.rscheck){rsCheck()} else if(ds.rsgo){rsGo()} else if(ds.rscancel){rsClear()}   else if(ds.retrySes){retrySession(ds.retrySes)}
+  else if(ds.discardSes){discardSession(ds.discardSes)}
+  else if(ds.approve){const s=sesByKey(ds.approve);if(s.cancelled)return;const back=ui.fromPend&&!isMgr();Promise.resolve(save(s,{approve:true,token:ds.approveToken})).then(ok=>{if(ok&&back&&ui.sel===s.id&&!saveQ[s.id]?.n&&sessions[s.id]?.completed===true){ui.fromPend=false;ui.sel=null;open={};const n=new Date();ui.week=ymd(sunday(n));ui.tab=Math.min(n.getDay(),5);render();scrollTo({top:0});setTimeout(()=>setStatus('✓ האימון אושר'),900)}})}
   else if(ds.uncancel){const s=sesByKey(ds.uncancel);s.cancelled=false;s.cancelNote='';save(s)}
-  else if(ds.rm!==undefined){const s=sesByKey(ds.k);s.ext.splice(+ds.rm,1);save(s)}
+  else if(ds.rm!==undefined){const s=sesByKey(ds.k),matches=s.ext.map((x,i)=>guestName(x.n)===guestName(ds.extName)?i:-1).filter(i=>i>=0);if(matches.length!==1){setStatus('האקסטרני השתנה. בדקו את הרשימה מחדש.',true);render();return}s.ext.splice(matches[0],1);save(s)}
 });
 /* manager only: the newest 200 lines of the access log */ async function loadAudit(){ if(!isMgr()||!db)return;const el=$('auditlist');if(el)el.textContent='טוען…'; const OP={create:'הוספה',update:'עדכון',delete:'מחיקה',view:'צפייה',export:'הורדת גיבוי',restore:'שחזור',signin:'כניסה'},COL={injuries:'פציעות',access:'הרשאות',all:'כל הנתונים',app:'אפליקציה'}; const nm=e=>(cfg.list.find(x=>x.email===e)||{}).name||e; try{const q=await db.collection('audit').orderBy('at','desc').limit(200).get(); ui.auditHtml=q.empty?'<p class="why">אין עדיין רשומות.</p>':'<div class="auditl">'+q.docs.map(d=>{const x=d.data(),t=x.at&&x.at.toDate?x.at.toDate():null; return `<p class="why"><b>${t?esc(t.toLocaleString('he-IL',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})):'…'}</b> · ${esc(nm(x.by))} · ${esc(OP[x.op]||x.op)} · ${esc(COL[x.col]||x.col)}${x.op==='export'&&Number.isInteger(x.n)?' ('+x.n+')':''}</p>`}).join('')+'</div>'} catch(e){ui.auditHtml='<p class="why" role="alert">הטעינה נכשלה ('+esc(errText(e))+')</p>'} render()} // manager only: every collection the app uses, as one JSON file saved on this device
 /* backup file: AES-256-GCM, key from the password with PBKDF2-SHA256 (310,000 rounds); a wrong password or a changed file fails to open */ const BK_COLS=['sessions','access','config','injuries','events','meetings','plans','goals','rankings'],BK_ITER=310000; const b64e=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}; const b64d=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0)); async function bkKey(pass,salt,iter){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])} async function bkSeal(txt,pass){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await bkKey(pass,salt,BK_ITER); const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(txt))); return JSON.stringify({app:'wingate-attendance',format:'wgb1',cipher:'AES-256-GCM',kdf:'PBKDF2-SHA256',iter:BK_ITER,salt:b64e(salt),iv:b64e(iv),data:b64e(ct)})} async function bkOpen(txt,pass){let w;try{w=JSON.parse(txt)}catch(e){throw new Error('הקובץ פגום או שאינו קובץ גיבוי של האפליקציה')} if(w&&typeof w.format==='string'&&w.format!=='wgb1')throw new Error('גרסת קובץ שהאפליקציה לא מכירה ('+String(w.format).slice(0,10)+'). צריך גרסה חדשה יותר של האפליקציה.'); if(w&&w.format==='wgb1'){if(typeof w.salt!=='string'||typeof w.iv!=='string'||typeof w.data!=='string')throw new Error('קובץ לא תקין');if(!(w.iter>=100000&&w.iter<=5000000))throw new Error('קובץ לא תקין');const key=await bkKey(pass,b64d(w.salt),w.iter); let pt;try{pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(w.iv)},key,b64d(w.data))}catch(e){throw new Error('סיסמה שגויה או קובץ שהשתנה')} let data;try{data=JSON.parse(new TextDecoder().decode(pt))}catch(e){throw new Error('קובץ לא תקין')}return {data,sealed:true}} if(w&&w.app==='wingate-attendance'&&w.collections)return {data:w,sealed:false}; throw new Error('זה לא קובץ גיבוי של האפליקציה')} /* checked before anything is written: only known collections, safe ids, plain records, sane sizes */ function bkValid(d){const err=[],ok=x=>x&&typeof x==='object'&&!Array.isArray(x); if(!ok(d)||d.app!=='wingate-attendance'||!ok(d.collections))return ['המבנה של הקובץ לא תקין']; let n=0;for(const [c,docs] of Object.entries(d.collections)){ if(!BK_COLS.includes(c)){err.push('אוסף לא מוכר: '+String(c).slice(0,20));continue} if(!ok(docs)){err.push(c+': מבנה לא תקין');continue} for(const [id,v] of Object.entries(docs)){n++; if(typeof id!=='string'||!id||id.length>200||id.includes('/')||id==='.'||id==='..'||/^__.*__$/.test(id)){err.push(c+': מזהה רשומה לא תקין');continue} if(!ok(v)){err.push(c+': רשומה לא תקינה');continue} if(c==='config'&&id!=='roster')err.push('config: רשומה לא מוכרת'); if(c==='access'&&(id!==id.toLowerCase()||!/^[^@/ ]+@[^@/ ]+[.][^@/ ]+$/.test(id)))err.push('access: מזהה שאינו מייל'); if(c==='sessions'&&'slot' in v&&(typeof v.slot!=='string'||v.slot!==id.split('_')[2]))err.push('sessions: קבוצה לא תואמת'); if(JSON.stringify(v).length>200000)err.push(c+': רשומה גדולה מדי')}} if(n>20000)err.push('יותר מדי רשומות בקובץ'); return [...new Set(err)]} function rsClear(){rsData=null;ui.rsHtml='';const f=$('rs-file'),pw=$('rs-pass'),m=$('rsmsg');if(f)f.value='';if(pw)pw.value='';if(m)m.innerHTML=''} async function doBackup(){
@@ -1900,7 +2020,7 @@ function doAdd(k){
   const name=inp.value.trim().replace(/\s+/g,' ').slice(0,40);
   if(!name){inp.focus();return}
   const grp=sesPlayers(s,SCHED[s.day].find(x=>x.id===s.slot));
-  if(s.ext.some(x=>x.n===name)||grp.includes(name)){inp.value='';inp.focus();return}
+  if(s.ext.some(x=>guestName(x.n)===guestName(name))||grp.map(guestName).includes(guestName(name))){inp.value='';inp.focus();return}
   s.ext.push({n:name,st:'in'});pending=false;open={[k]:'add'};
   save(s);$('in-'+k)?.focus();
 }
@@ -1952,9 +2072,9 @@ $('view').addEventListener('submit',async e=>{
   if(f.classList.contains('apptf')){const iid=f.dataset.inj,x=INJ.find(y=>y.id===iid);if(!x)return;
     const g=n=>(f.elements[n]?.value||'').trim(),date=g('date');
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){setStatus('צריך תאריך לתור.',true);return}
-    const a={id:'a'+Date.now().toString(36),kind:g('kind')||'אחר',date,time:g('time').slice(0,5),where:g('where').slice(0,60),note:g('note').slice(0,120)};
+    const a={id:db.collection('injuries').doc().id,kind:g('kind')||'אחר',date,time:g('time').slice(0,5),where:g('where').slice(0,60),note:g('note').slice(0,120)};
     pending=false;document.activeElement?.blur();
-    try{await db.doc('injuries/'+iid).update({appts:[...(x.appts||[]),a],ts:Date.now()});audit('update','injuries',iid);ui.apptFor=null;setStatus('✓ התור נשמר');render()}catch(err){setStatus('שמירת התור נכשלה ('+errText(err)+')',true)}
+    try{await editItems('injuries/'+iid,'appts',rows=>{if(rows.some(p=>p.id===a.id))throw new Error('מזהה תור כפול');return [...rows,a]});audit('update','injuries',iid);ui.apptFor=null;setStatus('✓ התור נשמר');render()}catch(err){setStatus('שמירת התור נכשלה ('+errText(err)+')',true)}
     return}
   if(f.id==='evf'){
     const title=$('ev-title').value.trim().slice(0,80),kind=$('ev-kind').value,where=$('ev-where').value,loc=$('ev-loc').value.trim().slice(0,80),from=$('ev-from').value,until=$('ev-until').value||$('ev-from').value,notes=$('ev-notes').value.trim().slice(0,600),goals=$('ev-goals').value.trim().slice(0,800);
@@ -1974,12 +2094,13 @@ $('view').addEventListener('submit',async e=>{
     if(!what){$('injerr').textContent='צריך לכתוב מה הפציעה.';return}
     if(!/^\d{4}-\d{2}-\d{2}$/.test(from)){$('injerr').textContent='צריך תאריך התחלה.';return}
     if(until&&until<from){$('injerr').textContent='תאריך החזרה לפני תאריך הפציעה.';return}
-    const data={player,what,from,until:until||'',guide,closed:false,ts:Date.now()};
+    const data={player,what,from,until:until||'',guide,ts:Date.now()};
+    const editId=ui.injEdit&&ui.injEdit!=='new'?ui.injEdit:null;
     pending=false;document.activeElement?.blur();
-    try{if(ui.injEdit&&ui.injEdit!=='new'){await db.doc('injuries/'+ui.injEdit).set(data,{merge:true});audit('update','injuries',ui.injEdit)}else{const r=await db.collection('injuries').add(data);audit('create','injuries',r.id)}
+    try{if(editId){await db.doc('injuries/'+editId).update(data);audit('update','injuries',editId)}else{const r=await db.collection('injuries').add({...data,closed:false});audit('create','injuries',r.id)}
       ui.injEdit=null;setStatus('✓ הפציעה נשמרה');render()}catch(err){$('injerr').textContent='השמירה נכשלה ('+errText(err)+')'}
     return}
-  if(f.id==='rankf'){pending=false;ui.rkMsg='';const el=$('rankerr');let d;try{d=JSON.parse($('rk-json').value)}catch(x){el.textContent=ui.rkMsg='הנתונים לא בפורמט JSON תקין';return}const bad=rankValid(d);if(bad){el.textContent=ui.rkMsg=bad;return}const unk=Object.keys(d.players).filter(n=>!GROUPS.a.p.includes(n));try{await db.doc('rankings/'+d.month).set({month:d.month,src:String(d.src||'').slice(0,300),players:d.players,ts:Date.now()});audit('update','rankings',d.month);$('rk-json').value='';ui.rkMsg=unk.length?'נשמר. שמות שלא נמצאו בסגל: '+unk.join(', '):'';setStatus('✓ הדירוג של '+d.month+' נשמר');safeRender()}catch(err){ui.rkMsg='השמירה נכשלה ('+errText(err)+')';safeRender()}return}if(f.id==='coachf'){const coaches={};f.querySelectorAll('input.dcin').forEach(i=>{const v=i.value.trim().replace(/\s+/g,' ').slice(0,40);if(v)coaches[i.dataset.key]=v});
+  if(f.id==='rankf'){pending=false;ui.rkMsg='';const el=$('rankerr');el.textContent='';let d;try{d=JSON.parse($('rk-json').value)}catch(x){el.textContent=ui.rkMsg='הנתונים לא בפורמט JSON תקין';return}const bad=rankValid(d);if(bad){el.textContent=ui.rkMsg=bad;return}const unk=Object.keys(d.players).filter(n=>!GROUPS.a.p.includes(n));try{await db.doc('rankings/'+d.month).set({month:d.month,src:String(d.src||'').slice(0,300),players:d.players,ts:Date.now()});audit('update','rankings',d.month);$('rk-json').value='';el.textContent=ui.rkMsg=unk.length?'נשמר. שמות שלא נמצאו בסגל: '+unk.join(', '):'';setStatus('✓ הדירוג של '+d.month+' נשמר');safeRender()}catch(err){el.textContent=ui.rkMsg='השמירה נכשלה ('+errText(err)+')';safeRender()}return}if(f.id==='coachf'){const coaches={};f.querySelectorAll('input.dcin').forEach(i=>{const v=i.value.trim().replace(/\s+/g,' ').slice(0,40);if(v)coaches[i.dataset.key]=v});
     pending=false;document.activeElement?.blur();
     try{await db.doc('config/roster').update({coaches});setStatus('✓ המאמנים הקבועים נשמרו')}catch(err){$('coacherr').textContent='השמירה נכשלה ('+errText(err)+')'}}
 });
