@@ -15,7 +15,7 @@ const setup=Function(`
   subscribe(ref('sessions'));subscribeRoster();subscribeEvents();
   const emit=(list=[],metadata={})=>listeners.sessions({docs:list.map(x=>({id:x.id,data:()=>x})),metadata});
   const ready=()=>{listeners['config/roster']({exists:true,data:()=>({})});listeners.events({docs:[]})};
-  return {emit,ready,save,status,sessions,db,resetSessionSync,editItems,editOne,listeners};
+  return {emit,ready,save,status,sessions,db,resetSessionSync,editItems,editOne,listeners,saveQ,retrySession};
 `);
 const s={id:'2030-01-06_0_mb',week:'2030-01-06',slot:'mb',day:0,ext:[],absent:{},coach:'A',completed:false,rev:1};
 test('cached or pending snapshots cannot claim server sync, reconnection restores it',async()=>{
@@ -39,12 +39,17 @@ test('a pending mark survives an equal revision from another client and accepts 
   };
   await c.save({...s,present:{a:true}});assert.equal(c.sessions[s.id].rev,3);assert.equal(c.sessions[s.id].present.b,true);
 });
-test('failed queued writes roll back together, new edits may proceed',async()=>{
+test('failed queued writes remain unsaved and can be explicitly retried',async()=>{
   const c=setup();c.emit([s]);c.ready();let calls=0;
   c.db.runTransaction=async()=>{calls++;throw Error('offline')};
   await Promise.all([c.save({...s,present:{a:true}}),c.save({...s,present:{a:true,b:true}})]);
-  assert.equal(calls,1);assert.deepEqual(c.sessions[s.id],s);
-  await c.save({...s,present:{b:true}});assert.equal(calls,2);
+  assert.equal(calls,1);assert.deepEqual(c.sessions[s.id].present,{a:true,b:true});
+  assert.equal(c.saveQ[s.id].n,2);assert.equal(c.saveQ[s.id].failed,true);
+  c.emit([{...s,rev:1}]);assert.deepEqual(c.sessions[s.id].present,{a:true,b:true});
+  await c.save({...s,present:{b:true}});assert.equal(calls,1);
+  let stored=s;c.db.runTransaction=async fn=>{calls++;await fn({get:async()=>({exists:true,data:()=>stored}),set:(ref,x)=>stored=x})};
+  assert.equal(await c.retrySession(s.id),true);assert.equal(calls,3);assert.deepEqual(c.sessions[s.id].present,{a:true,b:true});
+  assert.equal(c.saveQ[s.id],undefined);
 });
 test('role change drops queued writes and ignores old snapshots',async()=>{
   const c=setup();c.emit([s]);c.ready();let calls=0;c.db.runTransaction=async()=>{calls++};

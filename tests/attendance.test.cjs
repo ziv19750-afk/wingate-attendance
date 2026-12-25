@@ -26,7 +26,7 @@ const makeClient = new Function('db','EVENTS','players',`
   const status=[],setStatus=(text,error)=>status.push({text,error});
   ${definitions}
   sessionOnline=rosterOnline=eventsOnline=true;
-  return {sesChanges,applyChanges,save,blank,sessions,srvSes,tally,status};
+  return {sesChanges,applyChanges,save,blank,sessions,srvSes,tally,status,saveQ,retrySession,approvalToken};
 `);
 const A='בדיקה א', B='בדיקה ב', C='בדיקה ג', YES=true, NO='אחר', ILL='מחלה', CLEAR=null;
 const client=(db=null,events=[])=>makeClient(db,events,[A,B,C]);
@@ -162,18 +162,18 @@ test('save() serialized fast clicks on one client retain the final choice',async
   assert.deepEqual(c.sessions[s.id],db.data);
 });
 test('approval freezes event absence and roster, retaining explicit presence override',async()=>{
-  const s=edit(fresh(),B,YES), db=memoryDB({...edit(s,A,YES),rev:4});
+  const s=edit(fresh(),B,YES), db=memoryDB(s);
   const c=client(db,[{from:s.week,players:[A,B],title:'Event',kind:'camp'}]);seed(c,s);
   await c.save(structuredClone(s),{approve:true});
   check(db.data,A,'מחנה אימונים');check(db.data,B,YES);
   assert.equal(db.data.completed,true);assert.equal(db.data.completedBy,'Coach');
   assert.deepEqual(db.data.roster,[A,B,C]);assert.deepEqual(db.data.away,{[A]:'Event'});
 });
-test('simulated permission denial rolls back optimistic marking',async()=>{
+test('simulated permission denial retains explicitly unsaved marking',async()=>{
   const s=edit(fresh(),A,ILL),db=memoryDB(s);
   db.runTransaction=async()=>{throw Object.assign(new Error('simulated'),{code:'permission-denied'})};
   const c=client(db);seed(c,s);await c.save(edit(s,A,YES));
-  assert.deepEqual(db.data,s);assert.deepEqual(c.sessions[s.id],s);assert.equal(c.status.at(-1).error,true);
+  assert.deepEqual(db.data,s);check(c.sessions[s.id],A,YES);assert.equal(c.saveQ[s.id].n,1);assert.equal(c.saveQ[s.id].failed,true);assert.equal(c.status.at(-1).error,true);
 });
 test('duplicate guests and roster overlap count once without changing saved records',()=>{
   const c=client(), s={...fresh(),completed:true,roster:[A,B,A],absent:{[B]:ILL},
@@ -182,4 +182,67 @@ test('duplicate guests and roster overlap count once without changing saved reco
   c.sessions[s.id]=s;
   assert.deepEqual(c.tally(s,{}),{total:4,here:2,absent:2,left:0});
   assert.deepEqual(s,snapshot);
+});
+
+test('concurrent guest additions and updates merge, with no schema additions',async()=>{
+  const s={...fresh(),ext:[{n:'Original',st:'in'}]},db=memoryDB(s),a=client(db),b=client(db);
+  seed(a,s);seed(b,s);
+  await a.save({...s,ext:[...s.ext,{n:'Alpha',st:'in'}]});
+  await b.save({...s,ext:[{n:'Original',st:'out'},{n:'Beta',st:'in'}]});
+  assert.deepEqual(db.data.ext,[{n:'Original',st:'out'},{n:'Alpha',st:'in'},{n:'Beta',st:'in'}]);
+  assert.equal(db.data.rev,s.rev+2);assert.ok(!('guests' in db.data));
+});
+test('guest removal preserves concurrent unrelated additions and replay is idempotent',()=>{
+  const s={...fresh(),ext:[{n:'Original',st:'in'}]},after={...s,ext:[]},cur={...s,ext:[...s.ext,{n:'New',st:'in'}]};
+  const ch=sesChanges(s,after),result=applyChanges(cur,ch,false);
+  assert.deepEqual(result.ext,[{n:'New',st:'in'}]);assert.deepEqual(applyChanges(result,ch,false),result);
+});
+test('duplicate, blank or normalized-colliding guest names cannot overwrite the array',()=>{
+  const s={...fresh(),ext:[{n:'Guest',st:'in'}]},after={...s,ext:[...s.ext,{n:' Guest ',st:'out'}]};
+  assert.throws(()=>sesChanges(s,after),e=>e.code==='session-conflict');
+  assert.throws(()=>sesChanges(s,{...s,ext:[{n:'  ',st:'in'}]}),e=>e.code==='session-conflict');
+  const updated={...s,ext:[{n:'Guest',st:'out'}]},removal={...s,ext:[]};
+  assert.throws(()=>applyChanges(updated,sesChanges(s,removal),false),e=>e.code==='session-conflict');
+  assert.equal(applyChanges(after,sesChanges(s,edit(s,A,YES)),false).ext.length,2);
+});
+test('approval rejects unseen attendance, cancellation and deletion in a transaction',async()=>{
+  const s=fresh();
+  for(const other of [{...edit(s,A,YES),rev:4},{...s,cancelled:true,rev:4},null]){
+    let writes=0;
+    const db={doc:path=>path,runTransaction:async fn=>fn({get:async()=>({exists:!!other,data:()=>other}),set:()=>writes++})};
+    const c=client(db);seed(c,s);
+    assert.equal(await c.save(structuredClone(s),{approve:true}),false);
+    assert.equal(writes,0);assert.equal(c.saveQ[s.id].failed,true);assert.equal(c.status.at(-1).error,true);
+  }
+});
+test('approval rejects a stale displayed token without issuing a write',async()=>{
+  const s=fresh(),db=memoryDB(s),c=client(db);seed(c,s);
+  const stale=c.approvalToken(s,{id:'test'});
+  c.sessions[s.id]={...edit(s,A,YES),rev:s.rev+1};
+  assert.equal(await c.save(structuredClone(c.sessions[s.id]),{approve:true,token:stale}),false);
+  assert.equal(db.attempts,0);assert.equal(c.status.at(-1).error,true);
+});
+test('an initially failed write followed by later queued mark retries without losing either',async()=>{
+  const s=fresh(),db=memoryDB(s),c=client(db);seed(c,s);
+  const real=db.runTransaction.bind(db);db.runTransaction=async()=>{throw Error('offline')};
+  await Promise.all([c.save(edit(s,A,YES)),c.save(edit(c.sessions[s.id],B,NO))]);
+  assert.equal(c.saveQ[s.id].n,2);check(c.sessions[s.id],A,YES);check(c.sessions[s.id],B,NO);
+  db.runTransaction=real;assert.equal(await c.retrySession(s.id),true);
+  check(db.data,A,YES);check(db.data,B,NO);assert.equal(db.data.rev,s.rev+2);assert.ok(!c.saveQ[s.id]);
+});
+test('ambiguous acknowledged-lost transaction retry does not duplicate writes',async()=>{
+  const s=fresh(),db=memoryDB(s),c=client(db);seed(c,s);let writes=0;
+  db.runTransaction=async fn=>{
+    await fn({get:async()=>({exists:true,data:()=>db.data}),set:(ref,x)=>{db.data=structuredClone(x);writes++}});
+    if(writes===1&&db.data.rev===s.rev+1&&!db.failed){db.failed=true;throw Error('lost ack')}
+  };
+  await c.save(edit(s,A,YES));assert.equal(c.saveQ[s.id].failed,true);
+  assert.equal(await c.retrySession(s.id),true);assert.equal(writes,1);assert.equal(db.data.rev,s.rev+1);check(c.sessions[s.id],A,YES);
+});
+test('retry does not overwrite another coach’s conflicting mark',async()=>{
+  const s=fresh(),db=memoryDB(s),c=client(db);seed(c,s);
+  db.runTransaction=async()=>{throw Error('offline')};await c.save(edit(s,A,YES));
+  db.data={...edit(s,A,NO),rev:s.rev+1};let writes=0;
+  db.runTransaction=async fn=>fn({get:async()=>({exists:true,data:()=>db.data}),set:()=>writes++});
+  assert.equal(await c.retrySession(s.id),false);assert.equal(writes,0);check(db.data,A,NO);check(c.sessions[s.id],A,YES);assert.equal(c.saveQ[s.id].n,1);
 });
