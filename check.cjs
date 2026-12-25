@@ -1,5 +1,5 @@
 const {execFileSync}=require('node:child_process');
-for(const step of ['schedule.cjs','attendance.test.cjs','sync.test.cjs','report.test.cjs','flows.test.cjs','updates.test.cjs']){
+for(const step of ['schedule.cjs','attendance.test.cjs','sync.test.cjs','report.test.cjs','flows.test.cjs','updates.test.cjs','design.test.cjs']){
   execFileSync(process.execPath,[step==='schedule.cjs'?step:'tests/'+step,'index.html'],{stdio:'inherit'});
 }
 for(const script of ['functions/index.js','functions/digest.js','coach-sw.js'])execFileSync(process.execPath,['--check',script],{stdio:'inherit'});

@@ -61,7 +61,7 @@
           },
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self' 'sha256-4xuP6bisSLaXjo+CS5XOv7Sg5gEusz5valliFWHloig=' https://www.gstatic.com https://apis.google.com https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://us-central1-wingate-attendance.cloudfunctions.net https://wingate-attendance.firebaseapp.com; manifest-src 'self'; worker-src 'self'; frame-src 'self' https://wingate-attendance.firebaseapp.com https://www.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+            "value": "default-src 'self'; script-src 'self' 'sha256-PXT/oKajoTWBdnxog0E177QWvIjc7tzntgpGX6ms/xw=' https://www.gstatic.com https://apis.google.com https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://us-central1-wingate-attendance.cloudfunctions.net https://wingate-attendance.firebaseapp.com; manifest-src 'self'; worker-src 'self'; frame-src 'self' https://wingate-attendance.firebaseapp.com https://www.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
           }
         ]
       },
@@ -74,7 +74,7 @@
           },
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self' 'sha256-4xuP6bisSLaXjo+CS5XOv7Sg5gEusz5valliFWHloig=' https://www.gstatic.com https://apis.google.com https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://us-central1-wingate-attendance.cloudfunctions.net https://wingate-attendance.firebaseapp.com; manifest-src 'self'; worker-src 'self'; frame-src 'self' https://wingate-attendance.firebaseapp.com https://www.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+            "value": "default-src 'self'; script-src 'self' 'sha256-PXT/oKajoTWBdnxog0E177QWvIjc7tzntgpGX6ms/xw=' https://www.gstatic.com https://apis.google.com https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://us-central1-wingate-attendance.cloudfunctions.net https://wingate-attendance.firebaseapp.com; manifest-src 'self'; worker-src 'self'; frame-src 'self' https://wingate-attendance.firebaseapp.com https://www.google.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
           }
         ]
       },
