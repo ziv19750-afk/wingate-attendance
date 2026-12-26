@@ -66,3 +66,17 @@ test('task and goal updates merge with newer siblings and never restore deleted 
     await assert.rejects(c.editItems('example',field,list=>c.editOne(list,'c',{done:true})));
   }
 });
+test('a late snapshot without a just-created session does not undo the first mark',async()=>{
+  const c=setup();c.emit([]);c.ready();
+  c.db.runTransaction=async fn=>{await fn({get:async()=>({exists:false,data:()=>undefined}),set:()=>{}})};
+  const {rev,...fresh}=s;
+  await c.save({...fresh,present:{a:true}});assert.equal(c.sessions[s.id]?.present?.a,true);
+  c.emit([]);assert.equal(c.sessions[s.id]?.present?.a,true);
+});
+test('a late snapshot with an older revision does not undo a saved mark; newer revisions still apply',async()=>{
+  const c=setup();c.emit([s]);c.ready();
+  c.db.runTransaction=async fn=>{await fn({get:async()=>({exists:true,data:()=>s}),set:()=>{}})};
+  await c.save({...s,present:{b:true}});assert.equal(c.sessions[s.id].present.b,true);
+  c.emit([s]);assert.equal(c.sessions[s.id]?.present?.b,true);
+  c.emit([{...s,rev:3,present:{b:true,c:true}}]);assert.equal(c.sessions[s.id].present.c,true);
+});

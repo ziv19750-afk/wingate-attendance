@@ -820,12 +820,12 @@ function recap(d,slot){
 // more than the stored copy, so an old copy of the app can't save. A save sends only what this coach
 // changed, applied inside a transaction on top of the newest stored copy: when two coaches save close
 // together the later one wins for the same player, and changes to different players are both kept.
-const srvSes={},saveQ={};
+const srvSes={},saveQ={},mineSes={};
 let syncEpoch=0,sessionOnline=false,rosterOnline=false,eventsOnline=false;
 function resetSessionSync(){
   if(typeof document!=='undefined'&&document.getElementById('notices'))closeSheet();
   syncEpoch++;sessionOnline=rosterOnline=eventsOnline=false;
-  for(const map of [srvSes,saveQ])Object.keys(map).forEach(id=>delete map[id]);
+  for(const map of [srvSes,saveQ,mineSes])Object.keys(map).forEach(id=>delete map[id]);
 }
 function syncLabel(){
   if(Object.values(saveQ).some(q=>q.failed&&q.n))return setStatus('יש שמירות שנכשלו. הסימונים נשמרו זמנית במסך האימון; חזרו אליו ונסו לשמור שוב.',true);
@@ -1011,6 +1011,7 @@ function drainSession(id,q){
         });
         if(epoch!==syncEpoch||!merged)return false;
         if((srvSes[id]?.rev||0)<=merged.rev)srvSes[id]=merged;
+        mineSes[id]={rev:merged.rev,at:Date.now()};
         q.items.shift();q.n=q.items.length;
         if(!q.n){
           sessions[id]=JSON.parse(JSON.stringify(srvSes[id]));
@@ -1079,13 +1080,19 @@ function subscribe(q){
     clearTimeout(timer);
     sessionOnline=confirmedSnapshot(snap);
     const seen=new Set();
+    // The listener can lag behind our own committed write (often on iPhone). A snapshot older than the
+    // revision we already hold must not undo marks on screen; a newer one always wins.
     snap.docs.forEach(s=>{
       const x={...s.data(),id:s.id};x.absent={...(x.absent||{})};x.ext=(x.ext||[]).map(e=>({...e}));seen.add(s.id);
+      if(srvSes[s.id]&&(x.rev||0)<(srvSes[s.id].rev||0))return;
+      if(mineSes[s.id]&&(x.rev||0)>=mineSes[s.id].rev)delete mineSes[s.id];
       if(sessionOnline)srvSes[s.id]=x;
       if(!saveQ[s.id]?.n&&(sessionOnline||!srvSes[s.id]))sessions[s.id]=x;
     });
     if(sessionOnline)Object.keys(sessions).forEach(k=>{
-      if(!seen.has(k)){delete srvSes[k];if(!saveQ[k]?.n)delete sessions[k]}
+      if(seen.has(k))return;
+      if(mineSes[k]&&Date.now()-mineSes[k].at<30000)return;
+      delete mineSes[k];delete srvSes[k];if(!saveQ[k]?.n)delete sessions[k];
     });
     syncLabel();safeRender();
   },err=>{clearTimeout(timer);if(epoch!==syncEpoch)return;sessionOnline=false;setStatus('שגיאת קריאה: '+errText(err),true)});
