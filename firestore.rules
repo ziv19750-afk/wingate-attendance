@@ -121,9 +121,10 @@ service cloud.firestore {
       allow create, update: if isAdmin()
         && (email != myEmail() || request.resource.data.get('admin', false) == true)
         && email == email.lower() && email.matches('^[^@/ ]+@[^@/ ]+[.][^@/ ]+$')
-        && shape(['name','slots','admin','injuries','events','meetings','plans','goals'])
+        && shape(['name','slots','admin','injuries','events','meetings','plans','goals','mental','mentalLead'])
         && txt('name',80) && lst('slots',20) && boo('admin') && boo('injuries')
-        && boo('events') && boo('meetings') && boo('plans') && boo('goals');
+        && boo('events') && boo('meetings') && boo('plans') && boo('goals')
+        && boo('mental') && boo('mentalLead');
     }
 
     // Access log: anyone with access adds a line about their own action, stamped with the server time.
@@ -170,6 +171,45 @@ service cloud.firestore {
     match /plans/{id} {
       allow read, delete: if isAdmin() || hasFlag('plans');
       allow create, update: if isAdmin() || (hasFlag('plans') && planOk());
+    }
+    // Mental training: the mental coach (mentalLead) writes work points per player; coaches given
+    // mental access read them and write notes back. Notes are signed with the writer's email and name.
+    function mentalReader() {
+      return isAdmin() || hasFlag('mental') || hasFlag('mentalLead');
+    }
+    function mentalLead() {
+      return isAdmin() || hasFlag('mentalLead');
+    }
+    match /mental/{id} {
+      allow read: if mentalReader();
+      allow delete: if mentalLead();
+      allow create, update: if isAdmin() || (hasFlag('mentalLead') && planOk());
+    }
+    function noteText() {
+      return request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000;
+    }
+    match /mentalNotes/{id} {
+      allow read: if mentalReader();
+      // managers are exempt from the stamp checks so a restore of a backup still works
+      allow create: if isAdmin() && onlyKeys(['plan','player','text','by','name','at','done','doneBy'])
+        || (mentalReader()
+          && onlyKeys(['plan','player','text','by','name','at','done'])
+          && request.resource.data.by == myEmail()
+          && request.resource.data.name == myAccess().get('name', '')
+          && request.resource.data.at == request.time
+          && request.resource.data.done == false
+          && request.resource.data.plan is string && request.resource.data.plan.size() <= 40
+          && request.resource.data.player is string && request.resource.data.player.size() <= 80
+          && noteText());
+      // the writer edits only the text of their own note; the mental coach and managers only mark it done
+      allow update: if (mentalReader() && resource.data.by == myEmail()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text']) && noteText())
+        || (mentalLead()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done','doneBy'])
+          && request.resource.data.done is bool
+          && (!('doneBy' in request.resource.data) || request.resource.data.doneBy == myEmail()));
+      allow delete: if mentalLead() || (mentalReader() && resource.data.by == myEmail());
     }
     // Player goals
     match /goals/{id} {
