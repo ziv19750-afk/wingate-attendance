@@ -490,7 +490,7 @@ button[data-task],button[data-taskdel]{min-width:var(--tap);min-height:var(--tap
 .tbtn[data-calp]{min-height:var(--tap)!important}
 .cal-gantt-track{height:var(--tap)!important}
 .cal-gantt-help{margin:0 0 8px}
-.mnb{padding:8px 0;border-top:.5px solid var(--line)}.mnl{list-style:none;margin:6px 0;padding:0}.mn{background:var(--card2);border-radius:12px;padding:8px 10px;margin:6px 0}.mn.done{opacity:.6}.mn p{margin:4px 0;white-space:pre-line;line-height:1.5}.mn-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--mute)}.mn-h b{color:var(--ink);font-size:14px}.mn-ok{display:inline-flex;align-items:center;gap:3px;color:var(--green,#1E8E3E);font-weight:700}.mn-a{display:flex;gap:6px;flex-wrap:wrap}.mn-a .tbtn{min-height:var(--tap)}.mnadd{display:inline-flex;align-items:center;gap:6px;min-height:var(--tap);border:0;border-radius:999px;padding:0 14px;background:#EEE6F7;color:#5B3A8C;font-weight:700;font-size:15px;margin-top:4px}.mnf textarea{width:100%;font-size:16px;border:0;border-radius:12px;background:var(--card2);padding:10px 12px}
+.mnb{padding:4px 0 0}.mdc-h{display:flex;align-items:center;gap:8px;margin-bottom:4px}.mdc-h h3{margin:0;flex:1}.mdc-h .why{margin:0;font-size:13px}.iconbtn{min-width:var(--tap);min-height:var(--tap);border:0;border-radius:999px;background:#EEE6F7;color:#5B3A8C;display:flex;align-items:center;justify-content:center;flex:none}.mnl{list-style:none;margin:6px 0;padding:0}.mn{background:var(--card2);border-radius:12px;padding:8px 10px;margin:6px 0}.mn.done{opacity:.6}.mn p{margin:4px 0;white-space:pre-line;line-height:1.5}.mn-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--mute)}.mn-h b{color:var(--ink);font-size:14px}.mn-ok{display:inline-flex;align-items:center;gap:3px;color:var(--green,#1E8E3E);font-weight:700}.mn-a{display:flex;gap:6px;flex-wrap:wrap}.mn-a .tbtn{min-height:var(--tap)}.mnadd{display:inline-flex;align-items:center;gap:6px;min-height:var(--tap);border:0;border-radius:999px;padding:0 14px;background:#EEE6F7;color:#5B3A8C;font-weight:700;font-size:15px;margin-top:4px}.mnf textarea{width:100%;font-size:16px;border:0;border-radius:12px;background:var(--card2);padding:10px 12px}
 .tlz{display:flex;gap:6px;margin:0 0 10px}.tlz button{flex:1;min-height:var(--tap);border:0;border-radius:999px;background:var(--card2);color:var(--ink);font-weight:600;font-size:15px}.tlz button[aria-pressed=true]{background:var(--cb);color:#fff}
 .tl{overflow-x:auto;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;scroll-padding-inline-start:7.5em;margin:0 -4px;padding:0 4px}
 .tl-in{position:relative}
@@ -1161,7 +1161,7 @@ async function accessWrite(fn,okMsg,op,who){
 }
 function safeRender(){
   const a=document.activeElement;
-  if((a&&(['INPUT','TEXTAREA','SELECT'].includes(a.tagName)||(a.tagName==='BUTTON'&&a.closest?.('form')))&&$('view').contains(a))||(typeof ui!=='undefined'&&((ui.tab==='cal'&&ui.evEdit)||(ui.tab==='mental'&&(ui.mdEdit||ui.mnEdit))))){pending=true;return}
+  if((a&&(['INPUT','TEXTAREA','SELECT'].includes(a.tagName)||(a.tagName==='BUTTON'&&a.closest?.('form')))&&$('view').contains(a))||(typeof ui!=='undefined'&&((ui.tab==='cal'&&ui.evEdit)||(ui.tab==='mental'&&(ui.mdEdit||ui.mnEdit||ui.mdAdd))))){pending=true;return}
   render();
 }
 document.addEventListener('focusout',()=>{if(pending)setTimeout(()=>{if(pending){pending=false;safeRender()}},150)});
@@ -1448,7 +1448,7 @@ function renderRk(){
     ${names.map(card).join('')}
     ${cur.src?`<p class="why" style="margin:8px 4px">${esc(cur.src)}</p>`:''}`;
 }
-function playerMore(p){const t=todayStr(),none=x=>`<p class="why" style="margin:4px 0 0">${x}</p>`,sec=(title,body,red)=>`<div class="panel"${red?' style="border-inline-start:4px solid var(--red)"':''}><h3>${title}</h3>${body}</div>`;let h='';if(canPlan()){const pl=PLANS.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0],v=pl?.items?.[p];h+=sec('תכנון דו שבועי'+(pl?' · '+fmtD(pl.date):''),v?`<div style="line-height:1.6">${planLines(v)}</div>`:none(pl?'אין לו/ה חלק בתכנון האחרון.':'עדיין אין תכנון.'))}if(canInj()){auditOnce('view','injuries');const mine=INJ.filter(x=>x.player===p).sort((a,b)=>(b.from||'').localeCompare(a.from||'')),act=mine.filter(x=>!x.closed&&(!x.until||x.until>=t)),old=mine.filter(x=>!act.includes(x)),na=act.flatMap(x=>(x.appts||[]).filter(a=>a.date>=t)).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')))[0];h+=sec('פציעות',(act.map(x=>`<div class="dl"><span><b>${esc(x.what)}</b></span><span>${injSpan(x)}</span></div>${x.guide?`<p class="why" style="white-space:pre-wrap;margin:4px 0 8px">${esc(x.guide)}</p>`:''}`).join('')+(na?`<p class="why" style="margin:6px 0"><b>תור קרוב:</b> ${esc(na.kind)} · ${fmtD(na.date)}${na.time?' '+esc(na.time):''}${na.where?' · '+esc(na.where):''}</p>`:'')+(old.length?`<p class="why" style="margin:8px 0 2px"><b>${old.length===1?'פציעה קודמת אחת':old.length+' פציעות קודמות'}:</b></p>${old.map(x=>{const e=x.closedOn||x.until,n=e&&x.from?Math.round((parse(e)-parse(x.from))/864e5)+1:0;return `<div class="dl"><span>${esc(x.what)}</span><span class="why">${fmtD(x.from)}${e?'–'+fmtD(e):''}${n>0?` · ${n} ימים`:''}</span></div>`}).join('')}`:''))||none('אין פציעות רשומות.'),act.length)}if(canMeet()){const gaps=openTasks().filter(x=>taskFor(x.text,p)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));h+=sec('פערים להשלמה מישיבת המעטפת',gaps.length?gaps.map(x=>`<div class="dl"><span>${esc(x.text)}</span><span class="why">מפגישה ${fmtD(x.date)}</span></div>`).join(''):none('אין פערים פתוחים.'))}if(canGoals()){const g=goalCur(p),its=g?.items||[];h+=sec('מטרות'+(g&&GSTAGE[g.stage]?' · '+GSTAGE[g.stage]:''),its.length?its.map(it=>{const st=GSTAT[it.status||'open']||GSTAT.open;return `<div class="dl"><span><span class="gdom" style="--c:${GDCOL[it.domain]||'var(--cb)'}">${esc(it.domain||'')}</span>${esc(it.text)}${it.check?` <span class="why">· בדיקה ${gDate(it.check)}</span>`:''}</span><span style="color:${st[1]};font-weight:700">${st[0]}</span></div>`}).join(''):none('אין מטרות לתקופה הנוכחית.'))}const evs=EVENTS.filter(e=>(e.players||[]).includes(p)&&(e.until||e.from)>=t).sort((a,b)=>a.from.localeCompare(b.from));h+=sec('תחרויות ומחנות מתוכננים',evs.length?[['abroad','בחו״ל'],['home','בארץ']].map(([k,l])=>{const xs=evs.filter(e=>(e.where==='abroad')===(k==='abroad'));return xs.length?`<p class="sh-h" style="margin:8px 0 4px">${l}</p>${xs.map(e=>`<div class="dl"><span><b>${esc(e.title)}</b> · ${EVK[e.kind]||'תחרות'}${e.loc?' · '+esc(e.loc):''}</span><span>${fmtD(e.from)}${(e.until||e.from)!==e.from?'–'+fmtD(e.until):''}</span></div>${e.goals?`<p class="why" style="white-space:pre-wrap;margin:2px 0 6px"><b>יעדים:</b> ${esc(e.goals)}</p>`:''}`).join('')}`:''}).join(''):none('אין תחרויות או מחנות מתוכננים.'));h+=rankSec(p,sec);return h}function playerHtml(p){
+function playerMore(p){const t=todayStr(),none=x=>`<p class="why" style="margin:4px 0 0">${x}</p>`,sec=(title,body,red)=>`<div class="panel"${red?' style="border-inline-start:4px solid var(--red)"':''}><h3>${title}</h3>${body}</div>`;let h='';if(canPlan()){const pl=PLANS.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0],v=pl?.items?.[p];h+=sec('תכנון דו שבועי'+(pl?' · '+fmtD(pl.date):''),v?`<div style="line-height:1.6">${planLines(v)}</div>`:none(pl?'אין לו/ה חלק בתכנון האחרון.':'עדיין אין תכנון.'))}if(canMental()){const mx=mdCards()[p],nn=mx?MNOTES.filter(n=>n.plan===mx.id&&n.player===p):[];h+=sec('אימון מנטלי'+(mx?' · '+fmtD(mx.date):''),mx?`<ul class="ins" style="list-style:none">${plLines(mx.items[p]).map(plItem).join('')}</ul>${nn.length?`<p class="why" style="margin:6px 0 0">${nn.length===1?'הערה אחת מהמאמנים':nn.length+' הערות מהמאמנים'}</p>`:''}<button type="button" class="tbtn" data-tab="mental" style="margin-top:6px">${ic('mind')}לאימון המנטלי</button>`:none(mentalReady?'עדיין אין נקודות עבודה.':'טוען…'))}if(canInj()){auditOnce('view','injuries');const mine=INJ.filter(x=>x.player===p).sort((a,b)=>(b.from||'').localeCompare(a.from||'')),act=mine.filter(x=>!x.closed&&(!x.until||x.until>=t)),old=mine.filter(x=>!act.includes(x)),na=act.flatMap(x=>(x.appts||[]).filter(a=>a.date>=t)).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')))[0];h+=sec('פציעות',(act.map(x=>`<div class="dl"><span><b>${esc(x.what)}</b></span><span>${injSpan(x)}</span></div>${x.guide?`<p class="why" style="white-space:pre-wrap;margin:4px 0 8px">${esc(x.guide)}</p>`:''}`).join('')+(na?`<p class="why" style="margin:6px 0"><b>תור קרוב:</b> ${esc(na.kind)} · ${fmtD(na.date)}${na.time?' '+esc(na.time):''}${na.where?' · '+esc(na.where):''}</p>`:'')+(old.length?`<p class="why" style="margin:8px 0 2px"><b>${old.length===1?'פציעה קודמת אחת':old.length+' פציעות קודמות'}:</b></p>${old.map(x=>{const e=x.closedOn||x.until,n=e&&x.from?Math.round((parse(e)-parse(x.from))/864e5)+1:0;return `<div class="dl"><span>${esc(x.what)}</span><span class="why">${fmtD(x.from)}${e?'–'+fmtD(e):''}${n>0?` · ${n} ימים`:''}</span></div>`}).join('')}`:''))||none('אין פציעות רשומות.'),act.length)}if(canMeet()){const gaps=openTasks().filter(x=>taskFor(x.text,p)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));h+=sec('פערים להשלמה מישיבת המעטפת',gaps.length?gaps.map(x=>`<div class="dl"><span>${esc(x.text)}</span><span class="why">מפגישה ${fmtD(x.date)}</span></div>`).join(''):none('אין פערים פתוחים.'))}if(canGoals()){const g=goalCur(p),its=g?.items||[];h+=sec('מטרות'+(g&&GSTAGE[g.stage]?' · '+GSTAGE[g.stage]:''),its.length?its.map(it=>{const st=GSTAT[it.status||'open']||GSTAT.open;return `<div class="dl"><span><span class="gdom" style="--c:${GDCOL[it.domain]||'var(--cb)'}">${esc(it.domain||'')}</span>${esc(it.text)}${it.check?` <span class="why">· בדיקה ${gDate(it.check)}</span>`:''}</span><span style="color:${st[1]};font-weight:700">${st[0]}</span></div>`}).join(''):none('אין מטרות לתקופה הנוכחית.'))}const evs=EVENTS.filter(e=>(e.players||[]).includes(p)&&(e.until||e.from)>=t).sort((a,b)=>a.from.localeCompare(b.from));h+=sec('תחרויות ומחנות מתוכננים',evs.length?[['abroad','בחו״ל'],['home','בארץ']].map(([k,l])=>{const xs=evs.filter(e=>(e.where==='abroad')===(k==='abroad'));return xs.length?`<p class="sh-h" style="margin:8px 0 4px">${l}</p>${xs.map(e=>`<div class="dl"><span><b>${esc(e.title)}</b> · ${EVK[e.kind]||'תחרות'}${e.loc?' · '+esc(e.loc):''}</span><span>${fmtD(e.from)}${(e.until||e.from)!==e.from?'–'+fmtD(e.until):''}</span></div>${e.goals?`<p class="why" style="white-space:pre-wrap;margin:2px 0 6px"><b>יעדים:</b> ${esc(e.goals)}</p>`:''}`).join('')}`:''}).join(''):none('אין תחרויות או מחנות מתוכננים.'));h+=rankSec(p,sec);return h}function playerHtml(p){
   const hist=history().filter(reportable),reg=isReg(p);
   if(!reg){let n=0;hist.forEach(h=>{if(h.ses.ext.some(e=>e.n===p&&e.st!=='out'))n++});return `<p class="sh-lead">אקסטרני · הגיע/ה ל-${n} אימונים</p>`}
   const log=playerLog(p,hist),m=monthHist(),ml=playerLog(p,m),miss={};log.forEach(x=>{if(!x.in)miss[x.why]=(miss[x.why]||0)+1});
@@ -1670,42 +1670,43 @@ function mnBlock(x,p){
   const cur=editing&&ui.mnEdit.id?MNOTES.find(n=>n.id===ui.mnEdit.id):null;
   const form=editing?`<form class="mnf" data-mnplan="${esc(x.id)}" data-mnplayer="${esc(p)}"><label for="mn-text" class="sr">הערה על ${esc(p)}</label><textarea id="mn-text" maxlength="1000" placeholder="מה ראיתם באימון, מה עבד, מה עוד קשה…" style="min-height:90px">${esc(cur?.text||'')}</textarea>
       <div class="duo"><button class="pill blue" type="submit">${ic('check')}${cur?'שמירת השינוי':'שליחה לכרמית'}</button><button type="button" class="linkbtn" data-mncancel="1">ביטול</button></div><p class="why" id="mnerr" role="alert"></p></form>`:'';
-  return `<div class="mnb"><button class="tbtn" data-mdp="${esc(p)}" style="margin-bottom:4px">${esc(p)}</button>
+  return `<div class="mnb">
     <ul class="ins" style="list-style:none">${plLines(x.items[p]).map(plItem).join('')}</ul>
     ${notes.length?`<ul class="mnl" aria-label="הערות המאמנים">${notes.map(li).join('')}</ul>`:''}
     ${form||`<button type="button" class="mnadd" data-mnnew="${esc(key)}">${ic('pen')}הערה ל${esc(p)}</button>`}</div>`;
 }
+// one card per child: the newest page that holds points for that child
+function mdCards(){const by={};MENTAL.forEach(x=>Object.keys(x.items||{}).forEach(p=>{if(!x.items[p])return;const c=by[p];if(!c||(x.ts||0)>(c.ts||0))by[p]=x}));return by}
 function renderMental(){
   if(!canMental()){ui.tab='home';return render()}
-  const lead=isMentalLead(),list=MENTAL.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')),last=list[0];
-  const groups=[['קטנים',SMALL],['גדולים',BIG]],mode=ui.mdMode||'plan';
-  if(ui.mdEdit&&lead){
-    const cur=ui.mdEdit!=='new'?MENTAL.find(x=>x.id===ui.mdEdit):(ui.mdCopy?last:null),dv=ui.mdEdit!=='new'?cur?.date||todayStr():todayStr();
-    $('view').innerHTML=`<form class="panel roster" id="mdf"><h3>${ui.mdEdit!=='new'?'עריכת נקודות':'נקודות עבודה חדשות'}</h3>
-      <label for="dpb-md">תאריך</label><input id="ev-md" type="hidden" value="${esc(dv)}"><button type="button" class="dpbtn" id="dpb-md" data-dpopen="md" aria-expanded="false" aria-controls="dp-md">${dpLabel(dv)}</button><div class="dp" id="dp-md" hidden></div>
-      <p class="why">נקודה בכל שורה. שורה שמתחילה ב-* תודגש.</p>
-      ${groups.map(([g,ps])=>`<h3 style="margin-top:14px">${g}</h3>${ps.map(p=>`<label for="md-${esc(p)}">${esc(p)}</label><textarea id="md-${esc(p)}" data-mdpt="${esc(p)}" style="min-height:90px">${esc(cur?.items?.[p]||'')}</textarea>`).join('')}`).join('')}
-      <label for="md-notes">הערות כלליות (לא חובה)</label><textarea id="md-notes" style="min-height:70px">${esc(ui.mdEdit!=='new'?cur?.notes||'':'')}</textarea>
-      <button class="pill blue" type="submit">${ic('check')}שמירה</button><button type="button" class="linkbtn" data-mdcancel="1" style="margin-top:6px">ביטול</button><p class="why" id="mderr" role="alert"></p></form>`;
-    return;
-  }
-  const seg=`<div class="sumhead"><div class="seg" role="group" aria-label="תצוגה"><button data-mdmode="plan" aria-pressed="${mode==='plan'}">לפי מפגש</button><button data-mdmode="player" aria-pressed="${mode==='player'}">לפי שחקן</button></div></div>`;
-  const add=lead?`<div class="duo"><button class="pill green" data-mdnew="copy">${ic('plus')}נקודות חדשות (מהקודם)</button><button class="pill blue" data-mdnew="blank">${ic('plus')}דף ריק</button></div>`:'';
+  const lead=isMentalLead(),cards=mdCards(),groups=[['קטנים',SMALL],['גדולים',BIG]],all=GROUPS.a.p;
+  const ta='width:100%;font-size:16px;border:0;border-radius:12px;background:var(--card2);padding:10px 12px;min-height:130px';
   const open=mnOpen().length;
-  const head=`${lead&&open?`<p class="note" style="margin:0 0 12px">${open===1?'הערה אחת מהמאמנים מחכה לך':open+' הערות מהמאמנים מחכות לך'} · סימון ✓ אחרי שטיפלת</p>`:''}${lead?'':`<p class="why" style="margin:0 0 12px">כאן הנקודות שכרמית נתנה לכל שחקן. לחיצה על ✎ ליד שחקן שולחת לה הערה. כל המאמנים עם גישה רואים את ההערות.</p>`}`;
-  let body='';
-  if(!list.length)body=`<div class="panel empty">${ic('mind','xl')}<p>${mentalReady?'עוד אין נקודות עבודה':'טוען…'}</p></div>`;
-  else if(mode==='player'){
-    const all=GROUPS.a.p,p=ui.mdP&&all.includes(ui.mdP)?ui.mdP:all[0],hist=list.filter(x=>x.items?.[p]);
-    body=`<div class="chips2" style="margin-bottom:14px">${all.map(x=>`<button class="gchip" data-mdp="${esc(x)}" aria-pressed="${x===p}" style="--c:#7A4FB5">${esc(x)}</button>`).join('')}</div>
-      ${hist.length?hist.map((x,i)=>`<div class="panel"${i===0?' style="border-inline-start:4px solid #7A4FB5"':''}><h3>${fmtD(x.date)}.${x.date.slice(0,4)}${i===0?' · האחרון':''}</h3>${mnBlock(x,p)}</div>`).join(''):`<div class="panel empty"><p>אין עדיין נקודות עבודה עבור ${esc(p)}</p></div>`}`;
-  } else {
-    body=list.map((x,k)=>`<div class="panel"${k===0?' style="border-inline-start:4px solid #7A4FB5"':''}><h3>${fmtD(x.date)}.${x.date.slice(0,4)}${k===0?' · האחרון':''}</h3>
-      ${groups.map(([g,ps])=>{const rows=ps.filter(p=>x.items?.[p]);return rows.length?`<p class="sh-h" style="margin:10px 0 4px">${g}</p>${rows.map(p=>mnBlock(x,p)).join('')}`:''}).join('')}
-      ${x.notes?`<div class="recap" style="margin:10px 0 0"><b>הערות כלליות</b><p style="white-space:pre-line;margin:4px 0 0">${esc(x.notes)}</p></div>`:''}
-      ${lead?`<div class="duo" style="margin-top:10px"><button class="tbtn" data-mdedit="${esc(x.id)}">${ic('pen')}עריכה</button><button class="tbtn" data-mddel="${esc(x.id)}" style="color:var(--red)">${ui.mdDel===x.id?'למחוק את כל הדף? לחצו שוב':'מחיקה'}</button></div>`:''}</div>`).join('');
+  const head=`${lead&&open?`<p class="note" style="margin:0 0 12px">${open===1?'הערה אחת מהמאמנים מחכה לך':open+' הערות מהמאמנים מחכות לך'} · סימון ✓ אחרי שטיפלת</p>`:''}${lead?'':`<p class="why" style="margin:0 0 12px">כאן הנקודות שכרמית נתנה לכל ילד/ה. לחיצה על ✎ שולחת לה הערה. כל המאמנים עם גישה רואים את ההערות.</p>`}`;
+  let add='';
+  if(lead){
+    if(ui.mdAdd){const pick=ui.mdAdd.p||'';
+      add=`<form class="panel roster" id="mdaddf"><h3>הוספת ילד/ה</h3><p class="why" style="margin:0 0 6px">${pick?'נבחר/ה: '+esc(pick):'בחרו ילד/ה:'}</p>
+        <div class="chips2" role="group" aria-label="בחירת ילד/ה">${all.map(p=>`<button type="button" class="gchip" data-mdpick="${esc(p)}" aria-pressed="${p===pick}" style="--c:#7A4FB5">${esc(p)}${cards[p]?' ✓':''}</button>`).join('')}</div>
+        ${pick?`<label for="md-text" style="margin-top:12px">נקודות עבודה ל${esc(pick)}</label><textarea id="md-text" style="${ta}" placeholder="נקודה בכל שורה">${esc(cards[pick]?.items?.[pick]||'')}</textarea><p class="why">נקודה בכל שורה. שורה שמתחילה ב-* תודגש.${cards[pick]?' כבר יש נקודות לילד/ה הזה/ו: אפשר לערוך אותן כאן.':''}</p>`:''}
+        <div class="duo"><button class="pill blue" type="submit"${pick?'':' disabled'}>${ic('check')}שמירה</button><button type="button" class="linkbtn" data-mdaddcancel="1">ביטול</button></div><p class="why" id="mderr" role="alert"></p></form>`;
+    }else add=`<button class="pill green" data-mdadd="1" style="margin-bottom:14px">${ic('plus')}הוספת ילד/ה</button>`;
   }
-  $('view').innerHTML=head+add+seg+body;
+  const card=p=>{const x=cards[p],ed=lead&&ui.mdEdit===p;
+    return `<div class="panel mdc" data-mdcard="${esc(p)}"><div class="mdc-h"><h3>${esc(p)}</h3><span class="why">עודכן ${fmtD(x.date)}</span>${lead&&!ed?`<button type="button" class="iconbtn" data-mdedit="${esc(p)}" aria-label="עריכת הנקודות של ${esc(p)}">${ic('pen')}</button>`:''}</div>
+      ${ed?`<form id="mdeditf" data-p="${esc(p)}"><label for="md-text" class="sr">הנקודות של ${esc(p)}</label><textarea id="md-text" style="${ta}">${esc(x.items[p])}</textarea><p class="why">נקודה בכל שורה. אפשר להוסיף, למחוק או לשנות.</p>
+        <div class="duo"><button class="pill blue" type="submit">${ic('check')}שמירה</button><button type="button" class="linkbtn" data-mdcancel="1">ביטול</button></div>
+        <button type="button" class="linkbtn" data-mddelp="${esc(p)}" style="color:var(--red);margin-top:4px">${ui.mdDel===p?'למחוק את הכרטיס של '+esc(p)+'? לחצו שוב':'מחיקת הכרטיס'}</button><p class="why" id="mderr" role="alert"></p></form>`:mnBlock(x,p)}</div>`};
+  const body=Object.keys(cards).length?groups.map(([g,ps])=>{const rows=ps.filter(p=>cards[p]);return rows.length?`<p class="sh-h" style="margin:6px 0 8px">${g}</p>${rows.map(card).join('')}`:''}).join('')
+    +Object.keys(cards).filter(p=>!all.includes(p)).map(card).join('')
+    :`<div class="panel empty">${ic('mind','xl')}<p>${mentalReady?(lead?'עוד אין נקודות עבודה. לחצו על "הוספת ילד/ה" כדי להתחיל.':'עוד אין נקודות עבודה'):'טוען…'}</p></div>`;
+  $('view').innerHTML=head+add+body;
+}
+async function mdSave(p,text){
+  // editing keeps the same page, so the coaches' notes on it stay with the card
+  const cur=mdCards()[p];
+  if(cur)await db.doc('mental/'+cur.id).set({date:todayStr(),items:{...cur.items,[p]:text},notes:cur.notes||'',ts:Date.now()});
+  else await db.collection('mental').add({date:todayStr(),items:{[p]:text},notes:'',ts:Date.now()});
 }
 function renderPlan(){
   if(!canPlan()){ui.tab='home';return render()}
@@ -2095,12 +2096,16 @@ $('view').addEventListener('click',e=>{
   if(ds.godel){if(!canGoals())return;if(ui.goDel!==ds.godel){ui.goDel=ds.godel;render();return}ui.goDel=null;db.doc('goals/'+ds.godel).delete().then(()=>setStatus('✓ התקופה נמחקה')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
   if(ds.gstat){if(!canGoals())return;const[gid,iid,st]=ds.gstat.split('|'),g=GOALS.find(x=>x.id===gid);if(!g||!GSTAT[st])return;
     editItems('goals/'+gid,'items',rows=>editOne(rows,iid,{status:st,statusOn:todayStr()})).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return}
-  if(ds.mdmode){ui.mdMode=ds.mdmode==='player'?'player':'plan';render();return}
-  if(ds.mdp!==undefined){ui.mdP=ds.mdp;ui.mdMode='player';ui.mnEdit=null;render();return}
-  if(ds.mdnew){if(!isMentalLead())return;ui.mdEdit='new';ui.mdCopy=ds.mdnew==='copy';dpMonth={};render();return}
-  if(ds.mdedit){if(!isMentalLead())return;ui.mdEdit=ds.mdedit;ui.mdCopy=false;dpMonth={};render();return}
-  if(ds.mdcancel){ui.mdEdit=null;render();return}
-  if(ds.mddel){if(!isMentalLead())return;if(ui.mdDel!==ds.mddel){ui.mdDel=ds.mddel;render();return}ui.mdDel=null;db.doc('mental/'+ds.mddel).delete().then(()=>setStatus('✓ הדף נמחק')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
+  if(ds.mdadd){if(!isMentalLead())return;ui.mdAdd={p:''};ui.mdEdit=null;render();return}
+  if(ds.mdpick){if(!isMentalLead()||!ui.mdAdd)return;ui.mdAdd={p:ds.mdpick};render();$('md-text')?.focus();return}
+  if(ds.mdaddcancel){ui.mdAdd=null;render();return}
+  if(ds.mdedit){if(!isMentalLead())return;ui.mdEdit=ds.mdedit;ui.mdAdd=null;ui.mdDel=null;render();$('md-text')?.focus();return}
+  if(ds.mdcancel){ui.mdEdit=null;ui.mdDel=null;render();return}
+  if(ds.mddelp){if(!isMentalLead())return;const p=ds.mddelp;if(ui.mdDel!==p){ui.mdDel=p;render();return}ui.mdDel=null;ui.mdEdit=null;pending=false;document.activeElement?.blur();
+    const x=mdCards()[p];render();if(!x)return;const rest={...x.items};delete rest[p];
+    (Object.keys(rest).length?db.doc('mental/'+x.id).set({date:x.date,items:rest,notes:x.notes||'',ts:x.ts||Date.now()}):db.doc('mental/'+x.id).delete())
+      .then(()=>Promise.all(MNOTES.filter(n=>n.plan===x.id&&n.player===p).map(n=>db.doc('mentalNotes/'+n.id).delete())))
+      .then(()=>{setStatus('✓ הכרטיס של '+p+' נמחק');render()}).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
   if(ds.mnnew){if(!canMental())return;ui.mnEdit={key:ds.mnnew,id:null};render();$('mn-text')?.focus();return}
   if(ds.mnedit){if(!canMental())return;ui.mnEdit={key:ds.mnkey,id:ds.mnedit};render();$('mn-text')?.focus();return}
   if(ds.mncancel){ui.mnEdit=null;render();return}
@@ -2223,13 +2228,12 @@ $('view').addEventListener('submit',async e=>{
     try{if(ui.goEdit&&ui.goEdit!=='new')await db.doc('goals/'+ui.goEdit).set(data);else await db.collection('goals').add(data);
       ui.goEdit=null;setStatus('✓ המטרות נשמרו');render();scrollTo({top:0})}catch(err){$('goerr').textContent='השמירה נכשלה ('+errText(err)+')'}
     return}
-  if(f.id==='mdf'){if(!isMentalLead())return;
-    const date=$('ev-md').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){$('mderr').textContent='צריך תאריך.';return}
-    const items={};f.querySelectorAll('textarea[data-mdpt]').forEach(t=>{const v=t.value.trim().slice(0,1500);if(v)items[t.dataset.mdpt]=v});
-    const data={date,items,notes:($('md-notes')?.value||'').trim().slice(0,1500),ts:Date.now()};
+  if(f.id==='mdaddf'||f.id==='mdeditf'){if(!isMentalLead())return;
+    const p=f.id==='mdaddf'?ui.mdAdd?.p:f.dataset.p,text=($('md-text')?.value||'').trim().slice(0,1500);
+    if(!p){$('mderr').textContent='בחרו ילד/ה.';return}
+    if(!text){$('mderr').textContent=f.id==='mdeditf'?'כדי למחוק את כל הנקודות לחצו על "מחיקת הכרטיס".':'כתבו לפחות נקודה אחת.';return}
     pending=false;document.activeElement?.blur();
-    try{if(ui.mdEdit&&ui.mdEdit!=='new')await db.doc('mental/'+ui.mdEdit).set(data);else await db.collection('mental').add(data);
-      ui.mdEdit=null;setStatus('✓ הנקודות נשמרו');render()}catch(err){$('mderr').textContent='השמירה נכשלה ('+errText(err)+')'}
+    try{await mdSave(p,text);ui.mdAdd=null;ui.mdEdit=null;setStatus('✓ הנקודות של '+p+' נשמרו');render()}catch(err){$('mderr').textContent='השמירה נכשלה ('+errText(err)+')'}
     return}
   if(f.classList.contains('mnf')){if(!canMental())return;
     const text=($('mn-text')?.value||'').trim().slice(0,1000);if(!text){$('mnerr').textContent='אפשר לכתוב כמה מילים לפני השליחה.';return}
