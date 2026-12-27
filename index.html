@@ -19,12 +19,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
---bg:light-dark(#F2F2F7,#000);--card:light-dark(#fff,#1C1C1E);--card2:light-dark(#F2F2F7,#2C2C2E);
---ink:light-dark(#000,#fff);--mute:light-dark(rgba(60,60,67,.64),rgba(235,235,245,.62));--line:light-dark(rgba(60,60,67,.18),rgba(84,84,88,.6));
---blue:light-dark(#007AFF,#0A84FF);--green:light-dark(#248A3D,#30D158);--orange:light-dark(#C93400,#FF9F0A);--red:light-dark(#D70015,#FF453A);
---indigo:light-dark(#3634A3,#5E5CE6);--teal:light-dark(#0071A4,#40C8E0);--yellow:light-dark(#A05A00,#FFD60A);
---okbg:light-dark(rgba(52,199,89,.14),rgba(48,209,88,.2));--nobg:light-dark(rgba(255,59,48,.12),rgba(255,69,58,.22));--warnbg:light-dark(rgba(255,149,0,.15),rgba(255,159,10,.2));--bluebg:light-dark(rgba(0,122,255,.1),rgba(10,132,255,.2));
---ok:var(--green);--no:var(--red);--warn:var(--orange);--okbar:light-dark(#34C759,#30D158);--nobar:light-dark(#FF3B30,#FF453A);
+--bg:#F2F2F7;--card:#fff;--card2:#F2F2F7;
+--ink:#000;--mute:rgba(60,60,67,.64);--line:rgba(60,60,67,.18);
+--blue:#007AFF;--green:#248A3D;--orange:#C93400;--red:#D70015;
+--indigo:#3634A3;--teal:#0071A4;--yellow:#A05A00;
+--okbg:rgba(52,199,89,.14);--nobg:rgba(255,59,48,.12);--warnbg:rgba(255,149,0,.15);--bluebg:rgba(0,122,255,.1);
+--ok:var(--green);--no:var(--red);--warn:var(--orange);--okbar:#34C759;--nobar:#FF3B30;
 --r:14px;--rl:20px;--spring:cubic-bezier(.32,.72,0,1)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -40,18 +40,18 @@ button,.tile{transition:transform 350ms var(--spring),background-color 200ms,box
 @keyframes in{from{opacity:0;transform:translateY(8px)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}button:active{transform:none}}
 
-header{position:sticky;top:0;z-index:5;background:light-dark(rgba(242,242,247,.72),rgba(0,0,0,.72));backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);padding:14px 0 0;box-shadow:0 .5px 0 var(--line)}
+header{position:sticky;top:0;z-index:5;background:rgba(242,242,247,.72);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);padding:14px 0 0;box-shadow:0 .5px 0 var(--line)}
 @media (prefers-reduced-transparency:reduce){header{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}}
 .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .sub{color:var(--mute);font-size:15px;margin-top:2px}
-.week{display:flex;align-items:center;gap:2px;background:light-dark(rgba(118,118,128,.12),rgba(118,118,128,.24));border-radius:999px;padding:2px}
+.week{display:flex;align-items:center;gap:2px;background:rgba(118,118,128,.12);border-radius:999px;padding:2px}
 .week button{background:none;border:0;width:40px;height:40px;border-radius:50%;font-size:22px;color:var(--blue)}
 .week span{font-weight:600;min-width:8.5em;text-align:center;font-size:15px;font-variant-numeric:tabular-nums}
 .week .today{width:auto;padding:0 14px;border-radius:999px;font-size:15px;font-weight:600;background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.1)}
 .tabs{display:flex;gap:8px;overflow-x:auto;padding:12px 0;scrollbar-width:none;scroll-snap-type:x proximity}
 .tabs button{flex:none;scroll-snap-align:start;background:var(--card);border:0;border-radius:var(--r);padding:6px 14px;min-height:50px;line-height:1.15;font-weight:600;font-size:16px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .tabs button small{display:block;font-size:12px;font-weight:400;color:var(--mute);font-variant-numeric:tabular-nums}
-.tabs button[aria-selected=true]{background:var(--blue);color:#fff;box-shadow:0 4px 12px light-dark(rgba(0,122,255,.3),rgba(10,132,255,.35))}
+.tabs button[aria-selected=true]{background:var(--blue);color:#fff;box-shadow:0 4px 12px rgba(0,122,255,.3)}
 .tabs button[aria-selected=true] small{color:rgba(255,255,255,.85)}
 .tabs button.isToday:not([aria-selected=true]){box-shadow:inset 0 0 0 2px var(--blue)}
 .tabs .sep{flex:none;width:1px;background:var(--line);margin:8px 2px}
@@ -116,7 +116,7 @@ li.p .nm{font-weight:500}
 li.p.out .nm{color:var(--mute)}
 li.p .tag{font-size:12px;color:var(--mute);margin-inline-start:8px;display:inline-block;font-weight:500}
 li.p .tag.no{color:var(--no)}
-select.st{appearance:none;-webkit-appearance:none;border:0;border-radius:999px;padding:8px 16px;min-height:38px;font-size:15px;font-weight:600;background:var(--okbg);color:var(--ok);text-align:center;flex:none;transition:background-color 200ms,color 200ms}
+select.st{appearance:none;-webkit-appearance:none;border:0;border-radius:999px;padding:8px 16px;min-height:38px;font-size:16px;font-weight:600;background:var(--okbg);color:var(--ok);text-align:center;flex:none;transition:background-color 200ms,color 200ms}
 li.out select.st{background:var(--nobg);color:var(--no)}
 .sec{font-size:13px;font-weight:600;color:var(--mute);padding:12px 16px 0}
 .rm{background:none;border:0;width:40px;height:40px;border-radius:50%;color:var(--mute);font-size:22px;flex:none}
@@ -139,7 +139,7 @@ li.out select.st{background:var(--nobg);color:var(--no)}
 
 .sumhead{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin:4px 2px 16px}
 .sumhead h2{font-size:clamp(24px,5vw,30px);letter-spacing:-.025em}
-.seg{display:inline-flex;background:light-dark(rgba(118,118,128,.12),rgba(118,118,128,.24));border-radius:10px;padding:2px;gap:2px}
+.seg{display:inline-flex;background:rgba(118,118,128,.12);border-radius:10px;padding:2px;gap:2px}
 .seg button{border:0;background:none;border-radius:8px;padding:6px 14px;min-height:36px;font-weight:500;font-size:14px}
 .seg button[aria-pressed=true]{background:var(--card);font-weight:600;box-shadow:0 3px 8px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.04)}
 .board{background:var(--card);border-radius:var(--rl);overflow:hidden}
@@ -201,7 +201,7 @@ header{padding:12px 0 10px}
 .strip7 small{font-size:12px;font-weight:600;color:var(--mute)}
 .strip7 b{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;transition:background-color 250ms var(--spring),color 250ms}
 .strip7 .isToday b{color:var(--blue)}
-.strip7 [aria-selected=true] b{background:var(--blue);color:#fff;box-shadow:0 4px 12px light-dark(rgba(0,122,255,.3),rgba(10,132,255,.4))}
+.strip7 [aria-selected=true] b{background:var(--blue);color:#fff;box-shadow:0 4px 12px rgba(0,122,255,.3)}
 .strip7 [aria-selected=true].isToday b{background:var(--blue)}
 main{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
 #status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:4px 10px;margin:12px 0 6px;border-radius:999px;min-height:0;background:var(--card2);color:var(--mute)}
@@ -236,7 +236,7 @@ main{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
 .lrow+.lrow{box-shadow:inset 0 .5px 0 var(--line)}
 .lrow>span{flex:1;display:flex;flex-direction:column}.lrow small{color:var(--mute);font-size:13px}
 .lrow .dot{width:32px;height:32px;border-radius:9px}.lrow .dot .ic{width:18px;height:18px}
-.chev{color:light-dark(#C4C4C7,#5A5A5E);width:18px;height:18px}
+.chev{color:#C4C4C7;width:18px;height:18px}
 .lrow:active{background:var(--card2);transform:none}
 .alerts h2{display:flex;align-items:center;gap:8px}
 .alerts h2 .ic{width:20px;height:20px}
@@ -255,11 +255,11 @@ li.out .pick .ic{color:var(--no)}
 .panel.empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px}
 .ic.xl{width:36px;height:36px;color:var(--mute)}
 /* ---- dashboard in the club app's style ---- */
-:root{--cb:light-dark(#3A80D6,#5B9BE8);--cbt:light-dark(#1F5FAE,#8CC0FF);--cg:light-dark(#5E9F8B,#5FA593);--cgt:light-dark(#1F5A4C,#8FC1B1);--cgl:light-dark(#DDEBE5,#1d3b32);--cbl:light-dark(#E3EEFB,#13294a);--sand:light-dark(#F4EBD9,#3a2f19);--sandt:light-dark(#6B4E16,#E3CF9E)}
+:root{--cb:#3A80D6;--cbt:#1F5FAE;--cg:#5E9F8B;--cgt:#1F5A4C;--cgl:#DDEBE5;--cbl:#E3EEFB;--sand:#F4EBD9;--sandt:#6B4E16}
 .logo{display:none;width:56px;height:56px;border-radius:16px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.08);padding:6px}
 .logo svg{width:100%;height:100%}
 .hgroup{flex:1}
-header{background:linear-gradient(270deg,light-dark(rgba(242,242,247,.9),rgba(0,0,0,.85)) 45%,light-dark(rgba(170,210,250,.85),rgba(30,70,120,.85)));padding:16px 0}
+header{background:linear-gradient(270deg,rgba(242,242,247,.9) 45%,rgba(170,210,250,.85));padding:16px 0}
 header .logo{display:block}
 #ttl{font-size:30px}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
@@ -493,7 +493,7 @@ button[data-task],button[data-taskdel]{min-width:var(--tap);min-height:var(--tap
 #rs-file{display:block;width:100%;max-width:100%;min-height:var(--tap);font-size:14px}
 #rs-file::file-selector-button{border:0;background:var(--card2);color:var(--cbt);font:inherit;font-weight:600;min-height:var(--tap);padding:0 10px;border-radius:12px;cursor:pointer}
 .rk-month{display:grid;gap:5px;margin-top:8px;color:var(--mute);font-size:13px;font-weight:600}
-.rk-month select{width:100%;max-width:100%;min-height:var(--tap);background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:8px;color:var(--ink);font-size:15px}
+.rk-month select{width:100%;max-width:100%;min-height:var(--tap);background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:8px;color:var(--ink);font-size:16px}
 .rkpick{margin:4px 0 0;min-height:20px}
 .rk-point{cursor:pointer}
 @media(max-width:380px){.seg{flex-wrap:wrap}.seg button{flex:1 0 auto;padding-inline:10px}}
@@ -532,6 +532,9 @@ button[data-task],button[data-taskdel]{min-width:var(--tap);min-height:var(--tap
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script>
+/* iOS before 15.4 has no Array.prototype.at */
+if(!Array.prototype.at)Object.defineProperty(Array.prototype,'at',{value:function(n){n=Math.trunc(n)||0;if(n<0)n+=this.length;return this[n]},writable:true,configurable:true});
+
 {
 /* Firebase web config: public by design. Data is protected by Firestore security rules, not by hiding this. */
 const FIREBASE_CONFIG={
