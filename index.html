@@ -490,6 +490,28 @@ button[data-task],button[data-taskdel]{min-width:var(--tap);min-height:var(--tap
 .tbtn[data-calp]{min-height:var(--tap)!important}
 .cal-gantt-track{height:var(--tap)!important}
 .cal-gantt-help{margin:0 0 8px}
+.tlz{display:flex;gap:6px;margin:0 0 10px}.tlz button{flex:1;min-height:var(--tap);border:0;border-radius:999px;background:var(--card2);color:var(--ink);font-weight:600;font-size:15px}.tlz button[aria-pressed=true]{background:var(--cb);color:#fff}
+.tl{overflow-x:auto;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;scroll-padding-inline-start:7.5em;margin:0 -4px;padding:0 4px}
+.tl-in{position:relative}
+.tl-row{display:grid;grid-template-columns:7.5em 1fr;align-items:center}
+.tl-name{position:sticky;inset-inline-start:0;z-index:3;background:var(--card);align-self:stretch;display:flex;align-items:center}
+.tl-head .tl-track{height:38px}.tl-body .tl-row{min-height:var(--tap);border-top:.5px solid var(--line)}
+.tl-track{position:relative;height:var(--tap)}
+.tl-m{position:absolute;top:0;height:100%;border-inline-start:1px solid var(--line);padding-inline-start:4px;font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap;scroll-snap-align:start}
+.tl-d{position:absolute;bottom:2px;font-size:10px;color:var(--mute);text-align:center;transform:translateX(50%)}
+.tl-ov{position:absolute;top:0;bottom:0;inset-inline-start:7.5em;inset-inline-end:0;pointer-events:none;z-index:0}
+.tl-ov i{position:absolute;top:0;bottom:0}
+.tl-bar::after{content:"";position:absolute;top:-6px;bottom:-6px;inset-inline:-12px}.tl-bar{position:absolute;top:6px;bottom:6px;border-radius:6px;z-index:1;font-size:10px;font-weight:700;color:#fff;display:flex;align-items:center;justify-content:center;white-space:nowrap;padding:0 3px;border:0;min-width:0;min-height:0}
+.dpbtn{width:100%;min-height:48px;border-radius:12px;background:var(--card2);font-size:17px;text-align:start;padding:10px 12px;color:var(--ink);border:0;display:flex;align-items:center;gap:8px}
+.dpbtn.empty{color:var(--mute)}
+.dp{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin:6px 0 4px}
+.dph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.dph b{font-size:17px}
+.dph button{min-width:var(--tap);min-height:var(--tap);border-radius:999px;background:var(--card2);font-size:22px;border:0;color:var(--ink)}
+.dpw,.dpg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.dpw span{font-size:12px;color:var(--mute);padding:2px 0}
+.dpg button{min-height:42px;min-width:0;border:0;border-radius:10px;background:none;font-size:16px;color:var(--ink);padding:0}
+.dpg button.rng{background:var(--cbl)}.dpg button.td{box-shadow:inset 0 0 0 1.5px var(--cb)}
+.dpg button.on{background:var(--cb);color:#fff;font-weight:700}.dpg button:disabled{opacity:.3}
 #rs-file{display:block;width:100%;max-width:100%;min-height:var(--tap);font-size:14px}
 #rs-file::file-selector-button{border:0;background:var(--card2);color:var(--cbt);font:inherit;font-weight:600;min-height:var(--tap);padding:0 10px;border-radius:12px;cursor:pointer}
 .rk-month{display:grid;gap:5px;margin-top:8px;color:var(--mute);font-size:13px;font-weight:600}
@@ -1134,7 +1156,7 @@ async function accessWrite(fn,okMsg,op,who){
 }
 function safeRender(){
   const a=document.activeElement;
-  if(a&&(['INPUT','TEXTAREA','SELECT'].includes(a.tagName)||(a.tagName==='BUTTON'&&a.closest?.('form')))&&$('view').contains(a)){pending=true;return}
+  if((a&&(['INPUT','TEXTAREA','SELECT'].includes(a.tagName)||(a.tagName==='BUTTON'&&a.closest?.('form')))&&$('view').contains(a))||(typeof ui!=='undefined'&&ui.tab==='cal'&&ui.evEdit)){pending=true;return}
   render();
 }
 document.addEventListener('focusout',()=>{if(pending)setTimeout(()=>{if(pending){pending=false;safeRender()}},150)});
@@ -1749,27 +1771,62 @@ const pColor=p=>{const i=GROUPS.a.p.indexOf(p);return i<0?'#888':PCOL[i%PCOL.len
 const EVK={comp:'תחרות',camp:'מחנה אימונים'},EVW={abroad:'בחו״ל',home:'בארץ'};
 function calUpcoming(){const t=todayStr();return EVENTS.filter(e=>(e.until||e.from)>=t)}
 function evDays(e){return Math.round((parse(e.until||e.from)-parse(e.from))/864e5)+1}
+/* date picker for the event form: a month grid with arrows, one tap picks the day. It redraws only itself, so what was typed in the form stays. */
+const MFULL=['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+let dpMonth={};
+const dpLabel=v=>v?`${'ראשון שני שלישי רביעי חמישי שישי שבת'.split(' ')[parse(v).getDay()]}, ${parse(v).getDate()} ב${MFULL[parse(v).getMonth()]} ${parse(v).getFullYear()}`:'בחירת תאריך';
+function dpHtml(f){
+  const v=$('ev-'+f).value,from=$('ev-from').value,until=$('ev-until').value,t=todayStr();
+  const base=dpMonth[f]||(v||(f==='until'&&from)||t).slice(0,7),[y,m]=base.split('-').map(Number);
+  const lead=new Date(y,m-1,1).getDay(),days=new Date(y,m,0).getDate();let cells='<span></span>'.repeat(lead);
+  for(let d=1;d<=days;d++){const id=ymd(new Date(y,m-1,d)),dis=f==='until'&&from&&id<from,rng=from&&until&&id>=from&&id<=until;
+    cells+=`<button type="button" data-dpday="${id}" data-dpf="${f}" class="${id===v?'on':''}${rng?' rng':''}${id===t?' td':''}"${dis?' disabled':''} aria-label="${d} ב${MFULL[m-1]} ${y}"${id===v?' aria-pressed="true"':''}>${d}</button>`}
+  return `<div class="dph"><button type="button" data-dpnav="-1" data-dpf="${f}" aria-label="החודש הקודם">›</button><b>${MFULL[m-1]} ${y}</b><button type="button" data-dpnav="1" data-dpf="${f}" aria-label="החודש הבא">‹</button></div><div class="dpw">${['א','ב','ג','ד','ה','ו','ש'].map(x=>`<span>${x}׳</span>`).join('')}</div><div class="dpg">${cells}</div>`;
+}
+function dpShow(f,open){
+  ['from','until'].forEach(k=>{const el=$('dp-'+k);if(!el)return;const on=k===f&&open;el.hidden=!on;$('dpb-'+k)?.setAttribute('aria-expanded',on);if(on)el.innerHTML=dpHtml(k)});
+}
+function dpSet(f,v){const i=$('ev-'+f),b=$('dpb-'+f);if(!i||!b)return;i.value=v;b.textContent=dpLabel(v);b.classList.toggle('empty',!v)}
+function dpClick(ds){
+  if(ds.dpopen){const f=ds.dpopen==='until'?'until':'from',el=$('dp-'+f);dpMonth={};dpShow(f,!!el&&el.hidden);return true}
+  if(ds.dpnav){const f=ds.dpf==='until'?'until':'from',v=$('ev-'+f).value,from=$('ev-from').value;
+    const base=dpMonth[f]||(v||(f==='until'&&from)||todayStr()).slice(0,7),[y,m]=base.split('-').map(Number),d=new Date(y,m-1+(+ds.dpnav||0),1);
+    dpMonth[f]=ymd(d).slice(0,7);$('dp-'+f).innerHTML=dpHtml(f);return true}
+  if(ds.dpday){const f=ds.dpf==='until'?'until':'from',v=ds.dpday;if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return true;dpSet(f,v);
+    if(f==='from'){const u=$('ev-until').value;if(!u||u<v)dpSet('until',v);dpMonth={};dpShow('until',true)}else dpShow(null,false);
+    return true}
+  return false;
+}
 function renderCal(){
   const t=new Date(),start=new Date(t.getFullYear(),t.getMonth(),1),end=new Date(t.getFullYear(),t.getMonth()+12,1),span=(end-start)/864e5;
   const s0=ymd(start),e0=ymd(addDays(end,-1));
   const players=GROUPS.a.p.filter(p=>!ui.calP||p===ui.calP);
   const evs=EVENTS.filter(e=>(e.until||e.from)>=s0&&e.from<=e0&&(!ui.calP||(e.players||[]).includes(ui.calP))).sort((a,b)=>a.from.localeCompare(b.from));
+  const DAYS=Math.round(span),z=ui.calZ||'m',DW=z==='m'?12:z==='2m'?5.5:0,W=DW?Math.round(DAYS*DW):0;
   const pos=d=>Math.max(0,Math.min(100,(parse(d)-start)/864e5/span*100));
+  const pc=x=>x.toFixed(3)+'%';
   const months=Array.from({length:12},(_,i)=>new Date(t.getFullYear(),t.getMonth()+i,1));
   const MN=['ינו׳','פבר׳','מרץ','אפר׳','מאי','יוני','יולי','אוג׳','ספט׳','אוק׳','נוב׳','דצמ׳'];
-  const bar=(e,p)=>{const a=pos(e.from),b=pos(ymd(addDays(parse(e.until||e.from),1))),c=pColor(p);
-    return `<i title="${esc(e.title+' · '+fmtD(e.from)+'–'+fmtD(e.until||e.from))}" style="position:absolute;top:4px;bottom:4px;inset-inline-start:${a.toFixed(2)}%;width:${Math.max(.8,b-a).toFixed(2)}%;border-radius:5px;${e.where==='abroad'?`background:${c}`:`background:repeating-linear-gradient(135deg,${c} 0 4px,${c}55 4px 8px);box-shadow:inset 0 0 0 1.5px ${c}`}"></i>`};
-  const todayX=pos(todayStr());
-  const gantt=`<div class="panel" style="overflow-x:auto"><h3>השנה הקרובה</h3><p class="why cal-gantt-help">ניתן לגלול לרוחב כדי לראות את כל החודשים.</p>
-    <div style="min-width:620px">
-      <div style="display:grid;grid-template-columns:7.5em 1fr;align-items:end;font-size:11px;color:var(--mute)"><span></span>
-        <div style="display:grid;grid-template-columns:repeat(12,1fr)">${months.map(m=>`<span style="text-align:center;border-inline-start:.5px solid var(--line)">${MN[m.getMonth()]}${m.getMonth()===0?` ${m.getFullYear()}`:''}</span>`).join('')}</div></div>
-      ${players.map(p=>`<div style="display:grid;grid-template-columns:7.5em 1fr;align-items:center;min-height:30px;border-top:.5px solid var(--line)">
-        <button class="tbtn" data-calp="${esc(p)}" style="justify-self:start;color:var(--ink);display:flex;align-items:center;gap:6px;min-height:28px;padding:0 8px${ui.calP===p?';box-shadow:inset 0 0 0 1.5px '+pColor(p):''}"><i style="width:10px;height:10px;border-radius:50%;background:${pColor(p)};flex:none"></i>${esc(p)}</button>
-        <div class="cal-gantt-track" style="position:relative;height:28px;background:repeating-linear-gradient(to left,transparent 0 calc(100%/12 - .5px),var(--line) calc(100%/12 - .5px) calc(100%/12))">
-          <i style="position:absolute;top:0;bottom:0;inset-inline-start:${todayX.toFixed(2)}%;width:2px;background:var(--red);opacity:.6"></i>
-          ${EVENTS.filter(e=>(e.players||[]).includes(p)&&(e.until||e.from)>=s0&&e.from<=e0).map(e=>bar(e,p)).join('')}</div></div>`).join('')}
-    </div>
+  const dshort=(a,b)=>{const x=parse(a),y=parse(b);return a===b?dm(x):x.getMonth()===y.getMonth()?x.getDate()+'–'+dm(y):dm(x)+'–'+dm(y)};
+  const bar=(e,p)=>{const u=e.until||e.from,a=pos(e.from),b=pos(ymd(addDays(parse(u),1))),c=pColor(p),wpx=DW?(b-a)/100*W:0,lab=dshort(e.from,u);
+    return `<button type="button" class="tl-bar" data-evgo="${esc(e.id)}" aria-label="${esc(p+': '+e.title+' '+fmtD(e.from)+'–'+fmtD(u))}" title="${esc(e.title+' · '+fmtD(e.from)+'–'+fmtD(u))}" style="inset-inline-start:${pc(a)};width:${pc(Math.max(DW?0:.8,b-a))};${DW?'min-width:6px;':''}${e.where==='abroad'?`background:${c}`:`background:repeating-linear-gradient(135deg,${c} 0 4px,${c}99 4px 8px);box-shadow:inset 0 0 0 1.5px ${c}`}">${wpx>=lab.length*6+6?`<bdi dir="ltr">${esc(lab)}</bdi>`:''}</button>`};
+  // month lines, weekend shading and today, all placed by real days so the labels line up with the bars
+  const mx=months.map(m=>pos(ymd(m)));
+  let ov=mx.map(x=>`<i style="inset-inline-start:${pc(x)};width:1px;background:var(--line)"></i>`).join('');
+  if(DW)for(let d=0;d<DAYS;d++){const dt=addDays(start,d);if(dt.getDay()===5)ov+=`<i style="inset-inline-start:${pc(d/span*100)};width:${pc(2/span*100)};background:var(--card2);opacity:.8"></i>`}
+  ov+=`<i style="inset-inline-start:${pc(pos(todayStr()))};width:2px;background:var(--red);opacity:.7"></i>`;
+  let dnum='';if(DW)for(let d=0;d<DAYS;d++){const dt=addDays(start,d),n=dt.getDate();if(z==='m'?(n===1||n%2===1&&n<30):(dt.getDay()===0))dnum+=`<span class="tl-d" style="inset-inline-start:${pc((d+.5)/span*100)}">${n}</span>`}
+  const mlab=months.map((m,i)=>`<span class="tl-m" style="inset-inline-start:${pc(mx[i])}">${DW?MFULL[m.getMonth()]:MN[m.getMonth()]}${m.getMonth()===0||i===0?' '+m.getFullYear():''}</span>`).join('');
+  const inW=DW?`width:calc(7.5em + ${W}px)`:'min-width:620px';
+  const gantt=`<div class="panel"><h3>לוח התחרויות</h3>
+    <div class="tlz" role="group" aria-label="כמה זמן לראות">${[['m','חודש'],['2m','חודשיים'],['y','שנה']].map(([k,l])=>`<button type="button" data-calz="${k}" aria-pressed="${z===k}">${l}</button>`).join('')}</div>
+    <p class="why cal-gantt-help">${DW?'החליקו לצדדים כדי לעבור בין החודשים. לחיצה על פס פותחת את פרטי התחרות.':'ניתן לגלול לרוחב כדי לראות את כל החודשים.'}</p>
+    <div class="tl" id="tl" data-z="${z}"><div class="tl-in" style="${inW}">
+      <div class="tl-row tl-head"><span class="tl-name"></span><div class="tl-track">${mlab}${dnum}</div></div>
+      <div class="tl-body" style="position:relative"><div class="tl-ov" aria-hidden="true">${ov}</div>
+      ${players.map(p=>`<div class="tl-row"><span class="tl-name"><button class="tbtn" data-calp="${esc(p)}" style="color:var(--ink);display:flex;align-items:center;gap:6px;min-height:28px;padding:0 8px${ui.calP===p?';box-shadow:inset 0 0 0 1.5px '+pColor(p):''}"><i style="width:10px;height:10px;border-radius:50%;background:${pColor(p)};flex:none"></i>${esc(p)}</button></span>
+        <div class="tl-track cal-gantt-track">${EVENTS.filter(e=>(e.players||[]).includes(p)&&(e.until||e.from)>=s0&&e.from<=e0).map(e=>bar(e,p)).join('')}</div></div>`).join('')}
+      </div></div></div>
     <p class="note" style="margin:8px 0 0">פס מלא = בחו״ל · פס מפוספס = בארץ · הקו האדום = היום.${ui.calP?' מוצג רק '+esc(ui.calP)+'. לחיצה נוספת על השם מציגה את כולם.':' לחיצה על שם מציגה רק את הלוח שלו.'}</p></div>`;
   const ed=ui.evEdit,cur=ed&&ed!=='new'?EVENTS.find(e=>e.id===ed):null,sel=new Set(cur?.players||[]);
   const inp='width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:48px';
@@ -1778,24 +1835,25 @@ function renderCal(){
     <label for="ev-kind">סוג</label><select id="ev-kind" style="${inp}">${Object.entries(EVK).map(([k,v])=>`<option value="${k}"${(cur?.kind||'comp')===k?' selected':''}>${v}</option>`).join('')}</select>
     <label for="ev-where">איפה</label><select id="ev-where" style="${inp}">${Object.entries(EVW).map(([k,v])=>`<option value="${k}"${(cur?.where||'abroad')===k?' selected':''}>${v}</option>`).join('')}</select>
     <label for="ev-loc">מקום (לא חובה)</label><input id="ev-loc" maxlength="80" value="${esc(cur?.loc||'')}" placeholder="למשל: זאגרב, קרואטיה" style="${inp}">
-    <label for="ev-from">מתאריך</label><input id="ev-from" type="date" value="${esc(cur?.from||'')}" style="${inp}">
-    <label for="ev-until">עד תאריך</label><input id="ev-until" type="date" value="${esc(cur?.until||'')}" style="${inp}">
+    ${['from','until'].map(f=>{const v=cur?.[f]||(f==='until'?cur?.from:'')||'';return `<label for="dpb-${f}">${f==='from'?'תאריך יציאה':'תאריך חזרה'}</label><input id="ev-${f}" type="hidden" value="${esc(v)}"><button type="button" class="dpbtn${v?'':' empty'}" id="dpb-${f}" data-dpopen="${f}" aria-expanded="false" aria-controls="dp-${f}">${dpLabel(v)}</button><div class="dp" id="dp-${f}" hidden></div>`}).join('')}
     <label>מי משתתף</label><div class="chips2" style="margin-bottom:6px"><button type="button" class="tbtn" data-evall="1">כולם</button><button type="button" class="tbtn" data-evall="0">אף אחד</button></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px">${GROUPS.a.p.map(p=>`<label style="display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:500;color:var(--ink);background:var(--card2);border-radius:10px;padding:8px 10px"><input type="checkbox" name="evp" value="${esc(p)}"${sel.has(p)?' checked':''} style="width:20px;height:20px;accent-color:${pColor(p)}"><i style="width:10px;height:10px;border-radius:50%;background:${pColor(p)}"></i>${esc(p)}</label>`).join('')}</div>
     <label for="ev-goals">יעדים לתחרות (לא חובה)</label><textarea id="ev-goals" maxlength="800" placeholder="למשל: להגיע לרבע גמר, לשפר אחוזי הגשה ראשונה" style="min-height:80px">${esc(cur?.goals||'')}</textarea>
     <label for="ev-notes">הערות (לא חובה)</label><textarea id="ev-notes" maxlength="600" style="min-height:80px">${esc(cur?.notes||'')}</textarea>
     <button class="pill blue" type="submit">${ic('check')}שמירה</button><button type="button" class="linkbtn" data-evcancel="1" style="margin-top:6px">ביטול</button><p class="why" id="everr" role="alert"></p></form>`;
   const byMonth={};evs.forEach(e=>{const k=e.from.slice(0,7);(byMonth[k]=byMonth[k]||[]).push(e)});
-  const card=e=>`<div class="panel pc"><div class="pch"><i class="dot" style="--c:${e.where==='abroad'?'var(--cb)':'var(--cg)'}">${ic(e.kind==='camp'?'users':'chart')}</i><span class="pcn"><b>${esc(e.title)}</b><small style="direction:rtl;text-align:start">${EVK[e.kind]||''} · ${EVW[e.where]||''}${e.loc?' · '+esc(e.loc):''}</small></span></div>
+  const card=e=>`<div class="panel pc" data-evcard="${esc(e.id)}"><div class="pch"><i class="dot" style="--c:${e.where==='abroad'?'var(--cb)':'var(--cg)'}">${ic(e.kind==='camp'?'users':'chart')}</i><span class="pcn"><b>${esc(e.title)}</b><small style="direction:rtl;text-align:start">${EVK[e.kind]||''} · ${EVW[e.where]||''}${e.loc?' · '+esc(e.loc):''}</small></span></div>
     <p class="why" style="margin:0 0 8px">${fmtD(e.from)}${(e.until||e.from)!==e.from?' – '+fmtD(e.until):''} · ${evDays(e)} ימים</p>
     <div class="chips2" style="margin:0 0 8px">${(e.players||[]).map(p=>`<span class="chip" style="background:${pColor(p)}22;color:var(--ink);box-shadow:inset 0 0 0 1.5px ${pColor(p)}">${esc(p)}</span>`).join('')}</div>
     ${e.goals?`<div class="recap" style="margin:0 0 8px;white-space:pre-wrap;box-shadow:inset 3px 0 0 var(--cb)"><b>יעדים:</b> ${esc(e.goals)}</div>`:''}
     ${e.notes?`<div class="recap" style="margin:0 0 8px;white-space:pre-wrap">${esc(e.notes)}</div>`:''}
     ${canEvents()?`<div class="chips2"><button class="tbtn" data-evedit="${esc(e.id)}">עריכה</button>${canEvents()?`<button class="tbtn red" data-evdel="${esc(e.id)}">${ui.evDel===e.id?'למחוק?':'מחיקה'}</button>`:''}</div>`:''}</div>`;
   const MF=['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+  const oldTl=$('tl'),keep=oldTl&&oldTl.dataset.z===z?oldTl.scrollLeft:null;
   $('view').innerHTML=`${canEvents()?(ed?form:`<button class="pill green" data-evedit="new" style="width:100%;margin-bottom:16px">${ic('plus')}הוספת תחרות או מחנה</button>`):''}
     ${!evReady?'<p class="why">טוען…</p>':''}${gantt}
     ${evs.length?Object.entries(byMonth).map(([k,l])=>`<h2 class="sec-t">${MF[+k.slice(5)-1]} ${k.slice(0,4)}</h2>${l.map(card).join('')}`).join(''):`<div class="panel empty">${ic('cal','xl')}<p>${ui.calP?'אין אירועים ל'+esc(ui.calP)+' בשנה הקרובה':'עוד אין אירועים בשנה הקרובה'}</p></div>`}`;
+  const tl=$('tl');if(tl&&DW){if(keep!==null)tl.scrollLeft=keep;else{const x=(pos(todayStr())/100)*W-24;tl.scrollLeft=getComputedStyle(tl).direction==='rtl'?-Math.max(0,x):Math.max(0,x)}}
 }
 
 /* ---------- injuries: who is injured, since when, until when, and the medical guidance ---------- */
@@ -1980,6 +2038,9 @@ $('view').addEventListener('click',e=>{
   if(ds.pledit){if(!canPlan())return;ui.plEdit=ds.pledit;ui.plCopy=false;render();return}
   if(ds.plcancel){ui.plEdit=null;render();return}
   if(ds.pldel){if(!canPlan())return;if(ui.plDel!==ds.pldel){ui.plDel=ds.pldel;render();return}ui.plDel=null;db.doc('plans/'+ds.pldel).delete().then(()=>setStatus('✓ התכנון נמחק')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
+  if((ds.dpopen||ds.dpnav||ds.dpday)&&dpClick(ds))return;
+  if(ds.calz){ui.calZ=['m','2m','y'].includes(ds.calz)?ds.calz:'m';render();return}
+  if(ds.evgo){const c=document.querySelector('[data-evcard="'+CSS.escape(ds.evgo)+'"]');if(c&&c.scrollIntoView)c.scrollIntoView({behavior:'smooth',block:'center'});return}
   if(ds.calp!==undefined){ui.calP=ui.calP===ds.calp||!ds.calp?null:ds.calp;render();return}
   if(ds.evedit){if(!canEvents())return;ui.evEdit=ds.evedit;ui.evDel=null;render();$('ev-title')?.focus();return}
   if(ds.evcancel){ui.evEdit=null;render();return}
