@@ -1705,8 +1705,9 @@ function renderMental(){
 async function mdSave(p,text){
   // editing keeps the same page, so the coaches' notes on it stay with the card
   const cur=mdCards()[p];
-  if(cur)await db.doc('mental/'+cur.id).set({date:todayStr(),items:{...cur.items,[p]:text},notes:cur.notes||'',ts:Date.now()});
-  else await db.collection('mental').add({date:todayStr(),items:{[p]:text},notes:'',ts:Date.now()});
+  // only this child's line is written, so a parallel save of another child on the same page is not overwritten
+  if(cur){try{await db.doc('mental/'+cur.id).update(new firebase.firestore.FieldPath('items',p),text,'date',todayStr(),'ts',Date.now());return}catch(e){if(!(e&&e.code==='not-found'))throw e}}
+  await db.collection('mental').add({date:todayStr(),items:{[p]:text},notes:'',ts:Date.now()});
 }
 function renderPlan(){
   if(!canPlan()){ui.tab='home';return render()}
@@ -2102,8 +2103,10 @@ $('view').addEventListener('click',e=>{
   if(ds.mdedit){if(!isMentalLead())return;ui.mdEdit=ds.mdedit;ui.mdAdd=null;ui.mdDel=null;render();$('md-text')?.focus();return}
   if(ds.mdcancel){ui.mdEdit=null;ui.mdDel=null;render();return}
   if(ds.mddelp){if(!isMentalLead())return;const p=ds.mddelp;if(ui.mdDel!==p){ui.mdDel=p;render();return}ui.mdDel=null;ui.mdEdit=null;pending=false;document.activeElement?.blur();
-    const x=mdCards()[p];render();if(!x)return;const rest={...x.items};delete rest[p];
-    (Object.keys(rest).length?db.doc('mental/'+x.id).set({date:x.date,items:rest,notes:x.notes||'',ts:x.ts||Date.now()}):db.doc('mental/'+x.id).delete())
+    const x=mdCards()[p];render();if(!x)return;const ref=db.doc('mental/'+x.id);
+    // remove only this child's line; the page itself goes only if nothing else is left on it (checked on the server copy)
+    ref.update(new firebase.firestore.FieldPath('items',p),firebase.firestore.FieldValue.delete())
+      .then(()=>db.runTransaction(async tx=>{const d=await tx.get(ref);if(d.exists&&!Object.keys(d.data().items||{}).length)tx.delete(ref)}).catch(()=>{}))
       .then(()=>Promise.all(MNOTES.filter(n=>n.plan===x.id&&n.player===p).map(n=>db.doc('mentalNotes/'+n.id).delete())))
       .then(()=>{setStatus('✓ הכרטיס של '+p+' נמחק');render()}).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
   if(ds.mnnew){if(!canMental())return;ui.mnEdit={key:ds.mnnew,id:null};render();$('mn-text')?.focus();return}
