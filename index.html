@@ -741,7 +741,7 @@ const sid=(w,d,s)=>w+'_'+d+'_'+s;
 const blank=(w,d,s)=>({id:sid(w,d,s),week:w,day:d,slot:s,absent:{},ext:[],cancelled:false,cancelNote:''});
 const getW=(w,d,s)=>withEvents(sessions[sid(w,d,s.id)]||blank(w,d,s.id),ymd(addDays(parse(w),d)),s);
 // reason text used for an automatic absence, and whether a reason came from the competitions board
-const evReason=e=>(e.kind==='camp'?'מחנה אימונים':'תחרות')+(e.where==='abroad'?' בחו״ל':'');
+const evReason=e=>e.kind==='leagueAbroad'?'ליגה בחו״ל':e.kind==='leagueIL'?'ליגה בישראל':(e.kind==='camp'?'מחנה אימונים':'תחרות')+(e.where==='abroad'?' בחו״ל':'');
 const isEvReason=r=>/^(תחרות|מחנה אימונים)/.test(r||'');
 // a session as seen on screen: saved absences, plus players away at an event that day
 // (unless a coach marked them present anyway, kept in ses.present)
@@ -1830,7 +1830,7 @@ function renderGoals(){
 const PCOL=['#E4572E','#2E86AB','#E0A100','#8E44AD','#2F9E5B','#D7263D','#13A3A3','#F26CA7','#5C6BC0','#8D6E63','#7CB342','#FF7F11'];
 // each player keeps a fixed colour by their place in the player list
 const pColor=p=>{const i=GROUPS.a.p.indexOf(p);return i<0?'#888':PCOL[i%PCOL.length]};
-const EVK={comp:'תחרות',camp:'מחנה אימונים'},EVW={abroad:'בחו״ל',home:'בארץ'};
+const EVK={comp:'תחרות',camp:'מחנה אימונים',leagueAbroad:'ליגה בחו״ל',leagueIL:'ליגה בישראל'},EVW={abroad:'בחו״ל',home:'בארץ'},EVKW={leagueAbroad:'abroad',leagueIL:'home'};
 function calUpcoming(){const t=todayStr();return EVENTS.filter(e=>(e.until||e.from)>=t)}
 function evDays(e){return Math.round((parse(e.until||e.from)-parse(e.from))/864e5)+1}
 /* date picker for the event form: a month grid with arrows, one tap picks the day. It redraws only itself, so what was typed in the form stays. */
@@ -1905,7 +1905,7 @@ function renderCal(){
     <label for="ev-notes">הערות (לא חובה)</label><textarea id="ev-notes" maxlength="600" style="min-height:80px">${esc(cur?.notes||'')}</textarea>
     <button class="pill blue" type="submit">${ic('check')}שמירה</button><button type="button" class="linkbtn" data-evcancel="1" style="margin-top:6px">ביטול</button><p class="why" id="everr" role="alert"></p></form>`;
   const byMonth={};evs.forEach(e=>{const k=e.from.slice(0,7);(byMonth[k]=byMonth[k]||[]).push(e)});
-  const card=e=>`<div class="panel pc" data-evcard="${esc(e.id)}"><div class="pch"><i class="dot" style="--c:${e.where==='abroad'?'var(--cb)':'var(--cg)'}">${ic(e.kind==='camp'?'users':'chart')}</i><span class="pcn"><b>${esc(e.title)}</b><small style="direction:rtl;text-align:start">${EVK[e.kind]||''} · ${EVW[e.where]||''}${e.loc?' · '+esc(e.loc):''}</small></span></div>
+  const card=e=>`<div class="panel pc" data-evcard="${esc(e.id)}"><div class="pch"><i class="dot" style="--c:${e.where==='abroad'?'var(--cb)':'var(--cg)'}">${ic(e.kind==='camp'?'users':'chart')}</i><span class="pcn"><b>${esc(e.title)}</b><small style="direction:rtl;text-align:start">${EVK[e.kind]||''}${EVKW[e.kind]?'':' · '+(EVW[e.where]||'')}${e.loc?' · '+esc(e.loc):''}</small></span></div>
     <p class="why" style="margin:0 0 8px">${fmtD(e.from)}${(e.until||e.from)!==e.from?' – '+fmtD(e.until):''} · ${evDays(e)} ימים</p>
     <div class="chips2" style="margin:0 0 8px">${(e.players||[]).map(p=>`<span class="chip" style="background:${pColor(p)}22;color:var(--ink);box-shadow:inset 0 0 0 1.5px ${pColor(p)}">${esc(p)}</span>`).join('')}</div>
     ${e.goals?`<div class="recap" style="margin:0 0 8px;white-space:pre-wrap;box-shadow:inset 3px 0 0 var(--cb)"><b>יעדים:</b> ${esc(e.goals)}</div>`:''}
@@ -2043,6 +2043,8 @@ const sesByKey=k=>{const[w,d,s]=k.split('_');return JSON.parse(JSON.stringify(se
 
 $('view').addEventListener('change',e=>{
   const t=e.target;
+  // a league type already says where it is played, so the place follows it
+  if(t.id==='ev-kind'&&EVKW[t.value]&&$('ev-where'))$('ev-where').value=EVKW[t.value];
   if(t.dataset.rkChoice!==undefined){const id=t.dataset.rkChoice;ui.rkPt=t.value===''?null:id+'|'+t.value;render();[...document.querySelectorAll('[data-rk-choice]')].find(e=>e.dataset.rkChoice===id)?.focus({preventScroll:true});return}
   if(t.id==='go-stage'){const st=t.value;$('go-stageh').textContent=GSTAGEH[st]||'';
     document.querySelectorAll('#gof select.godom').forEach(s=>{const v=s.value;s.innerHTML=GDOM[st].concat(v&&!GDOM[st].includes(v)?[v]:[]).map(d=>`<option${d===v?' selected':''}>${esc(d)}</option>`).join('')});return}
@@ -2261,7 +2263,7 @@ $('view').addEventListener('submit',async e=>{
     try{await editItems('injuries/'+iid,'appts',rows=>{if(rows.some(p=>p.id===a.id))throw new Error('מזהה תור כפול');return [...rows,a]});audit('update','injuries',iid);ui.apptFor=null;setStatus('✓ התור נשמר');render()}catch(err){setStatus('שמירת התור נכשלה ('+errText(err)+')',true)}
     return}
   if(f.id==='evf'){
-    const title=$('ev-title').value.trim().slice(0,80),kind=$('ev-kind').value,where=$('ev-where').value,loc=$('ev-loc').value.trim().slice(0,80),from=$('ev-from').value,until=$('ev-until').value||$('ev-from').value,notes=$('ev-notes').value.trim().slice(0,600),goals=$('ev-goals').value.trim().slice(0,800);
+    const title=$('ev-title').value.trim().slice(0,80),kind=$('ev-kind').value,where=EVKW[kind]||$('ev-where').value,loc=$('ev-loc').value.trim().slice(0,80),from=$('ev-from').value,until=$('ev-until').value||$('ev-from').value,notes=$('ev-notes').value.trim().slice(0,600),goals=$('ev-goals').value.trim().slice(0,800);
     const players=[...f.querySelectorAll('input[name=evp]:checked')].map(i=>i.value);
     if(!title){$('everr').textContent='צריך שם לאירוע.';return}
     if(!/^\d{4}-\d{2}-\d{2}$/.test(from)){$('everr').textContent='צריך תאריך התחלה.';return}
