@@ -219,6 +219,7 @@ body.coach-home #status.sync{display:none}
 .tdRow{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 14px;border:0;border-radius:14px;background:var(--card);text-align:start;color:inherit;font:inherit}
 .tdRow span{flex:1;display:flex;flex-direction:column}.tdRow small{color:var(--mute);font-size:14px}.tdRow.na{opacity:.7}.tdRow.ok .dot{--c:var(--ok)}
 .tdNone{color:var(--mute);font-size:16px;margin:4px 2px}
+.notToday{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 14px;padding:12px 14px;border-radius:14px;background:var(--warnbg,#fdf0dc);color:var(--warn,#8a5a00)}.notToday span{flex:1 1 200px}.notToday button{min-height:44px;padding:0 16px;border:0;border-radius:12px;background:var(--warn,#8a5a00);color:#fff;font:inherit;font-weight:700}
 .pendLine{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:10px 14px;margin:0 0 18px;border:0;border-radius:14px;background:var(--warnbg,#fdf0dc);color:var(--warn,#8a5a00);font:inherit;font-weight:700;text-align:start}.pendLine span{flex:1}#status.bad{background:var(--nobg);color:var(--no)}
 .dateline{margin:2px 2px 14px;color:var(--mute);font-size:15px;font-weight:500}
 .kpi{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto auto;column-gap:12px;align-items:center;padding:14px}
@@ -659,10 +660,13 @@ const navRead=s=>{const n=s&&s[navKey];return n&&typeof n.epoch==='string'&&Numb
 const navHistory=globalThis.history;
 const navStart=navRead(navHistory?.state);
 let navEpoch=navStart?.epoch||navToken(),navCurrent=navStart,navReady=false,navInitial=true,navRestoring=false,navReplace=false,navBounce=false,navIdentity;
+// A day screen saved on an earlier date is out of date: open today instead of, say, Monday's session on Thursday.
+const todayRoute=()=>{const n=new Date();return {tab:isMgr()?'home':Math.min(n.getDay(),5),week:ymd(sunday(n)),sel:null,navAtt:false,fromPend:false}};
+const navFresh=n=>{const r=navSafeRoute(n.route);return r&&typeof r.tab==='number'&&n.on!==todayStr()?todayRoute():r};
 // replace initial/normalized route; only deliberate changed routes push.
 function navWrite(route,sheet=false,push=false){
   if(!navHistory)return;
-  const n={epoch:navEpoch,index:(navCurrent?.index||0)+(push?1:0),route,sheet};
+  const n={epoch:navEpoch,index:(navCurrent?.index||0)+(push?1:0),route,sheet,on:todayStr()};
   try{
     if(push)navHistory.pushState({[navKey]:n},'');
     else navHistory.replaceState({...navHistory.state,[navKey]:n},'');
@@ -686,7 +690,7 @@ function navPrepare(){
     return;
   }
   if(!navReady){
-    const saved=navInitial&&navCurrent?.epoch===navEpoch?navSafeRoute(navCurrent.route):null;
+    const saved=navInitial&&navCurrent?.epoch===navEpoch?navFresh(navCurrent):null;
     navReady=true;navInitial=false;navRestoring=true;
     if(saved)Object.assign(ui,saved);
   }
@@ -730,7 +734,7 @@ addEventListener('popstate',e=>{
   const target=navRead(e.state);
   if(navBounce){navBounce=false;return}
   if(!navReady||gated()||!target||target.epoch!==navEpoch)return; // platform back at root, never trap
-  const route=navSafeRoute(target.route);
+  const route=navFresh(target);
   if(!route)return;
   const delta=(navCurrent?.index||0)-target.index;
   const sameRoute=navSame(route,navRoute());
@@ -1173,6 +1177,21 @@ function subscribeCfg(){
 async function accessWrite(fn,okMsg,op,who){
   try{await fn();if(op)audit(op,'access',who);if(okMsg)setStatus(okMsg)}catch(e){setStatus('שמירת ההרשאות נכשלה ('+errText(e)+')',true)}
 }
+/* The app often stays open in the background for days. When the date changes, or a coach comes back after half an hour,
+   leave the old day and show today. Never while something typed or a failed save is still on screen. */
+let dayOn=todayStr(),hiddenAt=0;
+function toToday(){closeSheet('navigate');Object.assign(ui,todayRoute());open={};render();scrollTo({top:0})}
+function checkDay(){
+  if(document.visibilityState==='hidden'){hiddenAt=hiddenAt||Date.now();return}
+  const away=hiddenAt?Date.now()-hiddenAt:0,newDay=dayOn!==todayStr();
+  if(!newDay&&away<18e5){hiddenAt=0;return}
+  if(!navReady||gated()||navDirty()||Object.values(saveQ).some(q=>q.n))return;
+  hiddenAt=0;dayOn=todayStr();
+  if(typeof ui.tab==='number'){if(newDay||!isMgr())toToday()}
+  else if(newDay)safeRender();
+}
+document.addEventListener('visibilitychange',checkDay);addEventListener('pageshow',checkDay);addEventListener('focus',checkDay);
+setInterval(checkDay,60000)?.unref?.();
 function safeRender(){
   const a=document.activeElement;
   if((a&&(['INPUT','TEXTAREA','SELECT'].includes(a.tagName)||(a.tagName==='BUTTON'&&a.closest?.('form')))&&$('view').contains(a))||(typeof ui!=='undefined'&&((ui.tab==='cal'&&ui.evEdit)||(ui.tab==='mental'&&(ui.mdEdit||ui.mnEdit||ui.mdAdd))))){pending=true;return}
@@ -1261,7 +1280,9 @@ function card(d,slot){
   const addOpen=open[key]==='add',canOpen=open[key]==='cancel';
   const sugg=[...new Set([...GROUPS.a.p.filter(p=>!sesPlayers(ses,slot).includes(p)),...allExtNames()])].filter(x=>!ses.ext.some(e=>e.n===x));
   const exIn=distinctExtras(ses,sesPlayers(ses,slot)).filter(e=>e.st!=='out').length,tn=tally(ses,slot),filled=tn.total-tn.left;
+  const cd=ymd(addDays(parse(ui.week),d)),other=!isMgr()&&cd!==todayStr();
   return `<article class="card${ses.cancelled?' cancel':''}">
+    ${other?`<div class="notToday" role="note"><span><b>שימו לב: זה אימון של יום ${DAYN[d]} ${dm(parse(cd))}</b>, לא של היום.</span><button type="button" data-tohome="1">לאימוני היום</button></div>`:''}
     ${ses.cancelled?`<div class="banner">האימון בוטל${ses.cancelNote?' · '+esc(ses.cancelNote):''}</div>`:''}
     <div class="chead" data-cat="${catOf(slot.id)}"><i class="dot lg">${ic(catOf(slot.id))}</i><div class="ct"><h2>${slot.n}</h2><div class="grp">יום ${DAYN[d]} ${dm(addDays(parse(ui.week),d))}${slot.t?` · <span dir="ltr">${slot.t}</span>`:''} · ${g.n}</div></div>
       <div class="count"><span class="ring" data-cat="${catOf(slot.id)}"><svg viewBox="0 0 60 60" aria-hidden="true"><circle class="tr" cx="30" cy="30" r="24"/><circle class="pr" cx="30" cy="30" r="24" style="--C:150.8;stroke-dasharray:150.8;stroke-dashoffset:${(150.8*(1-Math.min(n,MAX)/MAX)).toFixed(1)}"/></svg><span><b>${n}</b><small>מתוך ${MAX}</small></span></span>
@@ -1289,7 +1310,7 @@ function apprRow(ses,d){
   if(ap==='cancel')return '';
   if(ap==='ok')return `<div class="appr ok">${ic('check')}<span>האימון אושר${s.completedBy?' · '+esc(s.completedBy):''}${s.completedOn?' · '+fmtD(s.completedOn):''}. שינוי יחזיר אותו לטיוטה.</span></div>`;
   const msg=ap==='draft'?'סומן ועוד לא אושר.':ap==='old'?'סומן לפני שהיה אישור אימון. אפשר לאשר עכשיו.':'עוד לא סומן. אם כולם הגיעו, אפשר פשוט לאשר.';
-  return `<div class="appr"><span>${msg}</span><button class="big wide" data-confirm-session="${ses.id}" data-approve="${ses.id}" data-approve-token="${esc(approvalToken(s||ses,SCHED[d].find(x=>x.id===ses.slot)))}">אישור האימון</button></div>`;
+  return `<div class="appr"><span>${msg}</span><button class="big wide" data-confirm-session="${ses.id}" data-approve="${ses.id}" data-approve-token="${esc(approvalToken(s||ses,SCHED[d].find(x=>x.id===ses.slot)))}">אישור האימון${!isMgr()&&date!==todayStr()?' של יום '+DAYN[d]:''}</button></div>`;
 }
 function allExtNames(){const s=new Set();Object.values(sessions).forEach(x=>(x.ext||[]).forEach(e=>{if(!isReg(e.n))s.add(e.n)}));return[...s]}
 
@@ -1320,13 +1341,18 @@ function tilesFor(w,d){
 }
 /* a coach's home: today of this week, no session open and not the week view. It shows only today's sessions and what is left to report */
 function coachHome(){const n=new Date();return !isMgr()&&typeof ui.tab==='number'&&!ui.sel&&!ui.navAtt&&ui.week===ymd(sunday(n))&&ui.tab===Math.min(n.getDay(),5)}
+/* is this session the signed-in coach's own, by the coach saved on it or the regular coach of that day */
+function isMine(w,d,x){const me1=String(me?.name||'').trim(),c=String(getW(w,d,x).coach||defCoach(d,x.id)).trim();if(!me1||!c)return false;
+  const first=s=>s.split(/\s+/)[0];return c.split(/[\/,+&]/).map(s=>s.trim()).some(s=>s===me1||(s===first(me1))||(first(s)===me1))}
+/* today's session to mark: the coach's own come first; the current or next one not approved yet, else one still open */
+function pickSes(w,d,list){const n=new Date(),min=n.getHours()*60+n.getMinutes(),op=x=>['none','draft','old'].includes(apprState(getW(w,d,x))),pick=l=>l.find(v=>tMin(v,1)>min&&op(v))||l.find(op);
+  return pick(list.filter(x=>isMine(w,d,x)))||pick(list)}
 function coachToday(){
   const now=new Date(),dd=now.getDay(),w=ymd(sunday(now)),min=now.getHours()*60+now.getMinutes();
   const greet=`<h2 class="tdHi">שלום, ${esc(me?.name||'צוות האימון')}</h2><div class="why">${now.toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'long'})}</div>`;
   if(!rosterReady)return greet+'<p class="why">ממתין לנתוני האימונים…</p>';
   const all=dd<6?SCHED[dd].filter(x=>vis(x.id)):[],live=all.filter(x=>!getW(w,dd,x).cancelled);
-  const openS=x=>['none','draft','old'].includes(apprState(getW(w,dd,x)));
-  const main=live.find(v=>tMin(v,1)>min&&openS(v))||live.find(openS);
+  const main=pickSes(w,dd,live);
   const row=x=>{const s=getW(w,dd,x),ap=apprState(s),t=tally(s,x),c=catOf(x.id),tm=x.t?`<bdi dir="ltr">${x.t}</bdi>`:'';
     if(ap==='cancel')return `<div class="tdRow na" data-cat="${c}"><i class="dot">${ic(c)}</i><span><b>${x.n}</b><small>${tm} · בוטל</small></span></div>`;
     if(ap==='ok')return `<button class="tdRow ok" data-cat="${c}" data-sel="${s.id}"><i class="dot">${ic('check')}</i><span><b>${x.n}</b><small>${tm} · ✓ אושר · ${t.here} מתוך ${t.total} הגיעו</small></span>${ic('fwd','chev')}</button>`;
@@ -2142,9 +2168,8 @@ $('wnav').addEventListener('click',e=>{
   const now=new Date(),dd=now.getDay(),w=ymd(sunday(now));ui.week=w;ui.sel=null;open={};ui.navAtt=false;
   if(k==='attendance'){
     // today's session to mark: the current or next one not approved yet, else the last one; no sessions today opens the week
-    const min=now.getHours()*60+now.getMinutes(),sl=dd<6?SCHED[dd].filter(x=>vis(x.id)&&!getW(w,dd,x).cancelled):[];
-    const openS=x=>sessions[sid(w,dd,x.id)]?.completed!==true;
-    const x=sl.find(v=>tMin(v,1)>min&&openS(v))||sl.find(openS)||sl.at(-1);
+    const sl=dd<6?SCHED[dd].filter(x=>vis(x.id)&&!getW(w,dd,x).cancelled):[];
+    const x=pickSes(w,dd,sl)||sl.at(-1);
     ui.tab=Math.min(dd,5);if(x)ui.sel=sid(w,dd,x.id);else ui.navAtt=true;
   }else ui.tab=k==='reports'?'rep':k==='today'&&isMgr()?'home':Math.min(dd,5);
   render();scrollTo({top:0})
@@ -2157,6 +2182,7 @@ $('view').addEventListener('click',e=>{
   if(ds.signout){if(Object.values(saveQ).some(q=>q.n)){setStatus('יש נוכחות שעוד נשמרת. חכו שתופיע ההודעה שהכול מסונכרן, ורק אז התנתקו.',true);return}auth&&auth.signOut();return}
   if(ds.remdone){remMark(ds.remdone==='rk'?'rk':'bk',true);render();return}
   if(ds.remgo){ui.tab='perm';ui.del=null;render();const bp=$('bkpanel');scrollTo({top:bp&&bp.getBoundingClientRect?Math.max(0,bp.getBoundingClientRect().top+(globalThis.scrollY||0)-12):0});return}
+  if(ds.tohome){toToday();return}
   if(ds.perm){ui.tab='perm';ui.del=null;render();scrollTo({top:0});return}
   if(ds.toggle){const c=cfg.list.find(x=>x.id===ds.toggle);if(!c)return;const st=new Set(c.slots||[]);st.has(ds.slot2)?st.delete(ds.slot2):st.add(ds.slot2);
     accessWrite(()=>db.doc('access/'+c.id).update({slots:SLOTS.map(x=>x.id).filter(x=>st.has(x))}),'','update',c.id);return}
