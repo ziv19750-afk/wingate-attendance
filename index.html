@@ -537,7 +537,18 @@ button[data-task],button[data-taskdel]{min-width:var(--tap);min-height:var(--tap
 .rk-point{cursor:pointer}
 @media(max-width:380px){.seg{flex-wrap:wrap}.seg button{flex:1 0 auto;padding-inline:10px}}
 
-.printhead{display:none}@media print{header,.wNav,.seg,[data-pdf],.big.wide[data-player],#status,.empty .pill{display:none!important}body{background:#fff!important;color:#000}main{padding-bottom:0}.printhead{display:block;font-size:22px;margin:0 0 12px}.panel,.board,.wSummary,.tri,.prow{break-inside:avoid}*{box-shadow:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}.wkdone{display:block;width:100%;text-align:start;border:0;font:inherit;color:inherit;cursor:pointer}</style>
+.printhead{display:none}@media print{header,.wNav,.seg,[data-pdf],.big.wide[data-player],#status,.empty .pill{display:none!important}body{background:#fff!important;color:#000}main{padding-bottom:0}.printhead{display:block;font-size:22px;margin:0 0 12px}.panel,.board,.wSummary,.tri,.prow{break-inside:avoid}*{box-shadow:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}.wkdone{display:block;width:100%;text-align:start;border:0;font:inherit;color:inherit;cursor:pointer}/* competition summary */
+.smdue{display:flex;align-items:center;gap:12px;width:100%;text-align:start;border:0;border-radius:16px;padding:14px 16px;margin:0 0 14px;background:color-mix(in srgb,var(--cb) 12%,var(--card));color:var(--ink);min-height:60px;box-shadow:inset 0 0 0 1.5px var(--cb)}
+.smdue.ok{background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}.smold{margin:0 0 14px}.smold summary{padding:0 6px}.smdue span{flex:1;min-width:0}.smdue b{display:block;font-size:16px}.smdue small{color:var(--mute);font-size:14px}
+.smpick{padding:4px 0;margin:0 0 6px;flex-wrap:nowrap;overflow-x:auto}.smpick .gchip{flex:none;min-height:44px}
+.smst{min-height:22px;margin:0 4px 10px}.smst .bad{color:var(--red);font-weight:600}
+.sms{border-inline-start:4px solid var(--c)}.sms h3,.smv h4{color:var(--c)}.sms .tbtn{min-height:40px}
+.smr{margin:0 0 14px}.smr-h{display:flex;gap:6px;margin:0 0 6px}.smr input{font-family:inherit;flex:1;min-width:0;font-size:16px;font-weight:700;border:0;border-radius:10px;background:var(--card2);padding:8px 12px;min-height:44px;color:var(--ink)}
+.smr textarea{width:100%;font-family:inherit;font-size:16px;line-height:1.5;border:0;border-radius:12px;background:var(--card2);padding:10px 12px;min-height:84px;field-sizing:content;color:var(--ink)}
+.smx{border:0;background:none;color:var(--red);min-width:44px;min-height:44px;font-size:14px;font-weight:700;border-radius:10px}
+.smv{border-inline-start:3px solid var(--c);padding-inline-start:12px;margin:10px 0 0}.smv h4{margin:0 0 4px;font-size:15px}.smv ul{margin:0;padding:0;list-style:none}.smv li{margin:0 0 8px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.smd summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--cb);font-weight:600}.smd summary::before{content:'▾';margin-inline-end:6px}.smd[open] summary::before{content:'▴'}.smd hr{border:0;border-top:.5px solid var(--line);margin:12px 0}
+</style>
 </head>
 <body>
 <header>
@@ -644,7 +655,7 @@ const todayStr=()=>ymd(new Date());
 let ui={week:ymd(sunday(new Date())),tab:'home',range:8,sel:null};
 let sessions={},open={},db=null,auth=null,pending=false;
 /* Internal browser history: routes only, never player names, medical data, credentials or drafts. */
-const navKey='wingateNavV1',navTabs=new Set(['home','rep','perm','inj','rk','cal','meet','plan','goals']);
+const navKey='wingateNavV1',navTabs=new Set(['home','rep','perm','inj','rk','cal','meet','plan','goals','sum']);
 const navToken=()=>globalThis.crypto?.randomUUID?.()||String(Date.now())+'-'+Math.random().toString(36).slice(2);
 const navValidWeek=w=>typeof w==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(w)&&ymd(parse(w))===w;
 const navSafeRoute=r=>{
@@ -721,7 +732,7 @@ function navDirty(sheetOnly=false){
   const sheetFields='#sheet-b input:not([type=hidden]),#sheet-b textarea,#sheet-b select';
   const fields=document.querySelectorAll(sheetOnly?sheetFields:'#view input:not([type=hidden]),#view textarea,#view select,'+sheetFields);
   for(const t of fields){
-    if(t.disabled||t.closest('#sheet')?.hidden||t.matches('select.st')||t.id==='q')continue;
+    if(t.disabled||t.closest('#sheet')?.hidden||t.closest('#smf')||t.matches('select.st')||t.id==='q')continue;
     if(t instanceof HTMLSelectElement){
       const opts=[...t.options];
       if(t.multiple){if(opts.some(o=>o.selected!==o.defaultSelected))return true}
@@ -1105,9 +1116,9 @@ function stopAll(){Object.keys(unsub).forEach(stop)}
 let subKey='';
 // re-subscribe to the data this person may read: everything for a manager, only their groups for a coach
 function resubscribe(){
-  const key=!me?'':me.admin===true?'admin':'coach:'+[...(me.slots||[])].sort().join(',')+(me.injuries===true?'|inj':'')+(me.meetings===true?'|meet':'')+(me.plans===true?'|plan':'')+(me.goals===true?'|goal':'')+(me.mental===true?'|mind':'')+(me.mentalLead===true?'|mlead':'');
+  const key=!me?'':me.admin===true?'admin':'coach:'+[...(me.slots||[])].sort().join(',')+(me.injuries===true?'|inj':'')+(me.meetings===true?'|meet':'')+(me.plans===true?'|plan':'')+(me.goals===true?'|goal':'')+(me.mental===true?'|mind':'')+(me.mentalLead===true?'|mlead':'')+(me.sums===true?'|sum':'');
   if(key===subKey)return;subKey=key;resetSessionSync();
-  ['sessions','roster','access','injuries','events','meetings','plans','goals','rankings','mental','mentalNotes','push'].forEach(stop);PUSH=[];RANKS=[];MENTAL=[];mentalReady=false;MNOTES=[];rkReady=false;GOALS=[];goalReady=false;EVENTS=[];evReady=false;MEET=[];meetReady=false;PLANS=[];planReady=false;sessions={};cfg={list:[]};cfgReady=false;rosterReady=false;setRoster(null);INJ=[];injReady=false;
+  ['sessions','roster','access','injuries','events','meetings','plans','goals','rankings','mental','mentalNotes','push','summaries'].forEach(stop);Object.keys(unsub).filter(k=>k.startsWith('sum:')).forEach(stop);smReset();PUSH=[];RANKS=[];MENTAL=[];mentalReady=false;MNOTES=[];rkReady=false;GOALS=[];goalReady=false;EVENTS=[];evReady=false;MEET=[];meetReady=false;PLANS=[];planReady=false;sessions={};cfg={list:[]};cfgReady=false;rosterReady=false;setRoster(null);INJ=[];injReady=false;
   if(!me)return;
   subscribeRoster();
   if(canInj())subscribeInj();
@@ -1115,6 +1126,7 @@ function resubscribe(){
   if(canPlan())subscribeList('plans',x=>{PLANS=x;planReady=true});
   if(canGoals())subscribeList('goals',x=>{GOALS=x;goalReady=true});
   if(canMental()){subscribeList('mental',x=>{MENTAL=x;mentalReady=true});subscribeList('mentalNotes',x=>{MNOTES=x})}
+  if(canSums())subscribeList('summaries',x=>{SUMS=x;sumReady=true});
   subscribeEvents();subscribeList('rankings',x=>{RANKS=x;rkReady=true});
   if(me.admin===true){subscribe(db.collection('sessions'));subscribeCfg();if(pushKey)subscribeList('push',x=>{PUSH=x})}
   else if((me.slots||[]).length)subscribe(db.collection('sessions').where('slot','in',[...me.slots].slice(0,30)));
@@ -1171,7 +1183,7 @@ function subscribeInj(){
 // coaches and their groups, edited by a manager on the permissions screen
 function subscribeCfg(){
   unsub.access=db.collection('access').onSnapshot(snap=>{
-    cfg={list:snap.docs.map(d=>{const x=d.data();return{id:d.id,email:d.id,name:x.name||d.id,slots:[...(x.slots||[])],admin:x.admin===true,injuries:x.injuries===true,meetings:x.meetings===true,plans:x.plans===true,goals:x.goals===true,events:x.events===true,mental:x.mental===true,mentalLead:x.mentalLead===true}}).sort((a,b)=>(b.admin-a.admin)||a.name.localeCompare(b.name,'he'))};
+    cfg={list:snap.docs.map(d=>{const x=d.data();return{id:d.id,email:d.id,name:x.name||d.id,slots:[...(x.slots||[])],admin:x.admin===true,injuries:x.injuries===true,meetings:x.meetings===true,plans:x.plans===true,goals:x.goals===true,events:x.events===true,mental:x.mental===true,mentalLead:x.mentalLead===true,sums:x.sums===true}}).sort((a,b)=>(b.admin-a.admin)||a.name.localeCompare(b.name,'he'))};
     cfgReady=true;safeRender();
   },err=>setStatus('לא הצלחתי לטעון את ההרשאות ('+errText(err)+')',true));
 }
@@ -1223,7 +1235,7 @@ inj:'M6 7.5h12a4.5 4.5 0 0 1 0 9H6a4.5 4.5 0 0 1 0-9zM9 7.5v9M15 7.5v9M11 10.5h.
 IC.dl='M12 4v11M7 10l5 5 5-5M5 20h14';
 IC.goal='M3 13a8 8 0 1 0 16 0a8 8 0 1 0-16 0M7 13a4 4 0 1 0 8 0a4 4 0 1 0-8 0M11 13h.01M11 13 21 3M15.5 5.5v3h3M18 3v3h3';
 const ic=(k,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
-const TITLES={home:'לוח המאמן',rep:'דוחות',perm:'הרשאות מאמנים',gate:'נוכחות באימונים',inj:'פציעות',rk:'דירוג',cal:'לוח תחרויות',meet:'ישיבת מעטפת',plan:'תכנון דו שבועי',goals:'מטרות',mental:'אימון מנטלי'};
+const TITLES={home:'לוח המאמן',rep:'דוחות',perm:'הרשאות מאמנים',gate:'נוכחות באימונים',inj:'פציעות',rk:'דירוג',cal:'לוח תחרויות',meet:'ישיבת מעטפת',plan:'תכנון דו שבועי',goals:'מטרות',mental:'אימון מנטלי',sum:'סיכום תחרות'};
 // a session that counts as reported: approved, saved before approval existed, or cancelled
 const recorded=s=>!!s&&(s.cancelled||s.completed!==false);
 // counts for one session: who came, who was absent, who is not marked yet (only before the session is reported)
@@ -1261,7 +1273,7 @@ function renderHead(){
   $('ttl').textContent=isDay?(coachHome()?'האימונים שלי':'לוח אימונים'):TITLES[ui.tab];
   document.body.classList.toggle('is-home',ui.tab==='home');
   const ch=coachHome();document.body.classList.toggle('coach-home',ch);
-  $('weekctl').hidden=!isDay||ch;$('hback').hidden=ui.tab==='home'||ui.tab==='gate'||(!isMgr()&&!ui.sel&&!['inj','rk','cal','meet','plan','goals'].includes(ui.tab));
+  $('weekctl').hidden=!isDay||ch;$('hback').hidden=ui.tab==='home'||ui.tab==='gate'||(!isMgr()&&!ui.sel&&!['inj','rk','cal','meet','plan','goals','sum'].includes(ui.tab));
   document.querySelector('.eyebrow').textContent=me?.name&&!ch?'שלום '+me.name+' · אקדמיה לטניס שולחן':'אקדמיה לטניס שולחן · וינגייט';$('hback').setAttribute('aria-label',ui.sel?'חזרה לאימוני היום':'חזרה לדשבורד');
   $('status').hidden=ui.tab==='gate';
   $('tabs').hidden=!isDay||ch;
@@ -1369,7 +1381,7 @@ function renderDay(d){
   const slot=ui.sel&&SCHED[d].find(s=>vis(s.id)&&sid(ui.week,d,s.id)===ui.sel);
   if(slot){const more=SCHED[d].filter(s=>vis(s.id)&&s.id!==slot.id);const isT=d===new Date().getDay()&&ui.week===ymd(sunday(new Date()));$('view').innerHTML=`<div class="one">${card(d,slot)}</div>`+(more.length?`<h3 class="moreHead">${isT?'עוד אימונים היום':'עוד אימונים ביום '+DAYN[d]}</h3><div class="tiles">${more.map(s=>tile(ui.week,d,s)).join('')}</div>`:'');return}
   // coaches: the sessions to mark come first; the competitions board and injuries sit below them as smaller links
-  const extras=isMgr()?'':`<div class="xlinks"><button class="xlink" data-tab="cal">${ic('cal')}<span>לוח תחרויות</span>${calUpcoming().length?`<i>${calUpcoming().length}</i>`:''}</button><button class="xlink" data-tab="rk">${ic('chart')}<span>דירוג</span></button>${canInj()?`<button class="xlink" data-tab="inj">${ic('inj')}<span>פציעות</span>${injActive().length?`<i class="no">${injActive().length}</i>`:''}</button>`:''}${canMeet()?`<button class="xlink" data-tab="meet">${ic('check')}<span>ישיבת מעטפת</span>${openTasks().length?`<i>${openTasks().length}</i>`:''}</button>`:''}${canPlan()?`<button class="xlink" data-tab="plan">${ic('list')}<span>תכנון דו שבועי</span></button>`:''}${canMental()?`<button class="xlink" data-tab="mental">${ic('mind')}<span>אימון מנטלי</span>${isMentalLead()&&mnOpen().length?`<i>${mnOpen().length}</i>`:''}</button>`:''}${canGoals()?`<button class="xlink" data-tab="goals">${ic('goal')}<span>מטרות</span>${goalsDue().length?`<i>${goalsDue().length}</i>`:''}</button>`:''}</div>`;
+  const extras=isMgr()?'':`${smDueHtml()}<div class="xlinks"><button class="xlink" data-tab="cal">${ic('cal')}<span>לוח תחרויות</span>${calUpcoming().length?`<i>${calUpcoming().length}</i>`:''}</button><button class="xlink" data-tab="rk">${ic('chart')}<span>דירוג</span></button>${canInj()?`<button class="xlink" data-tab="inj">${ic('inj')}<span>פציעות</span>${injActive().length?`<i class="no">${injActive().length}</i>`:''}</button>`:''}${canMeet()?`<button class="xlink" data-tab="meet">${ic('check')}<span>ישיבת מעטפת</span>${openTasks().length?`<i>${openTasks().length}</i>`:''}</button>`:''}${canPlan()?`<button class="xlink" data-tab="plan">${ic('list')}<span>תכנון דו שבועי</span></button>`:''}${canMental()?`<button class="xlink" data-tab="mental">${ic('mind')}<span>אימון מנטלי</span>${isMentalLead()&&mnOpen().length?`<i>${mnOpen().length}</i>`:''}</button>`:''}${canGoals()?`<button class="xlink" data-tab="goals">${ic('goal')}<span>מטרות</span>${goalsDue().length?`<i>${goalsDue().length}</i>`:''}</button>`:''}</div>`;
   const isToday=d===new Date().getDay()&&ui.week===ymd(sunday(new Date()));
   $('view').innerHTML=(coachHome()?coachToday():`<div class="tiles">${tilesFor(ui.week,d)}</div>`)+extras+(isMgr()?'':`<button class="linkbtn" data-signout="1">יציאה${myEmail?' · '+esc(myEmail):''}</button>`);
 }
@@ -1407,7 +1419,7 @@ function renderHome(){
   const slotPct=id=>{let a=0,b=0;mh.filter(h=>h.slot.id===id).forEach(h=>sesPlayers(h.ses,h.slot).forEach(p=>{b++;if(!h.ses.absent[p])a++}));return b?Math.round(a/b*100):null};
   const coachOf=id=>{const dd2=SCHED.findIndex(sl=>sl.some(x=>x.id===id));const dc=SCHED.map((sl,i)=>sl.some(x=>x.id===id)?defCoach(i,id):'').filter(Boolean);if(dc.length)return [...new Set(dc)].join(' / ');let c='';Object.values(sessions).forEach(x=>{if(x.slot===id&&x.coach&&(!c||x.id>c.id))c=x});return c?.coach||''};
   $('view').innerHTML=`
-  ${remHtml()}${spotlight(w,dd,today)}
+  ${remHtml()}${smDueHtml()}${spotlight(w,dd,today)}
   <section class="hero-card" aria-label="נוכחות החודש ומילוי היום">
     <svg class="rings" viewBox="0 0 120 120" aria-hidden="true">
       <circle cx="60" cy="60" r="${R1}" class="t1"/><circle cx="60" cy="60" r="${R1}" class="p1" style="--C:${C1.toFixed(1)};stroke-dasharray:${C1.toFixed(1)};stroke-dashoffset:${(C1*(1-mp/100)).toFixed(1)}"/>
@@ -1528,7 +1540,7 @@ function renderRk(){
     <p class="why" style="margin:8px 4px">המרחק מהסגל: לפי אמות המידה לסגלי ההישג 2027, טניס שולחן, דירוג עולמי ליחידים. אפשר להיכנס לסגל גם דרך אליפות אירופה או אליפות העולם.</p>
     ${cur.src?`<p class="why" style="margin:8px 4px">${esc(cur.src)}</p>`:''}`;
 }
-function playerMore(p){const t=todayStr(),none=x=>`<p class="why" style="margin:4px 0 0">${x}</p>`,sec=(title,body,red)=>`<div class="panel"${red?' style="border-inline-start:4px solid var(--red)"':''}><h3>${title}</h3>${body}</div>`;let h='';if(canPlan()){const pl=PLANS.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0],v=pl?.items?.[p];h+=sec('תכנון דו שבועי'+(pl?' · '+fmtD(pl.date):''),v?`<div style="line-height:1.6">${planLines(v)}</div>`:none(pl?'אין לו/ה חלק בתכנון האחרון.':'עדיין אין תכנון.'))}if(canMental()){const mx=mdCards()[p],nn=mx?MNOTES.filter(n=>n.plan===mx.id&&n.player===p):[];h+=sec('אימון מנטלי'+(mx?' · '+fmtD(mx.date):''),mx?`<ul class="ins" style="list-style:none">${plLines(mx.items[p]).map(plItem).join('')}</ul>${nn.length?`<p class="why" style="margin:6px 0 0">${nn.length===1?'הערה אחת מהמאמנים':nn.length+' הערות מהמאמנים'}</p>`:''}<button type="button" class="tbtn" data-tab="mental" style="margin-top:6px">${ic('mind')}לאימון המנטלי</button>`:none(mentalReady?'עדיין אין נקודות עבודה.':'טוען…'))}if(canInj()){auditOnce('view','injuries');const mine=INJ.filter(x=>x.player===p).sort((a,b)=>(b.from||'').localeCompare(a.from||'')),act=mine.filter(x=>!x.closed&&(!x.until||x.until>=t)),old=mine.filter(x=>!act.includes(x)),na=act.flatMap(x=>(x.appts||[]).filter(a=>a.date>=t)).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')))[0];h+=sec('פציעות',(act.map(x=>`<div class="dl"><span><b>${esc(x.what)}</b></span><span>${injSpan(x)}</span></div>${x.guide?`<p class="why" style="white-space:pre-wrap;margin:4px 0 8px">${esc(x.guide)}</p>`:''}`).join('')+(na?`<p class="why" style="margin:6px 0"><b>תור קרוב:</b> ${esc(na.kind)} · ${fmtD(na.date)}${na.time?' '+esc(na.time):''}${na.where?' · '+esc(na.where):''}</p>`:'')+(old.length?`<p class="why" style="margin:8px 0 2px"><b>${old.length===1?'פציעה קודמת אחת':old.length+' פציעות קודמות'}:</b></p>${old.map(x=>{const e=x.closedOn||x.until,n=e&&x.from?Math.round((parse(e)-parse(x.from))/864e5)+1:0;return `<div class="dl"><span>${esc(x.what)}</span><span class="why">${fmtD(x.from)}${e?'–'+fmtD(e):''}${n>0?` · ${n} ימים`:''}</span></div>`}).join('')}`:''))||none('אין פציעות רשומות.'),act.length)}if(canMeet()){const gaps=openTasks().filter(x=>taskFor(x.text,p)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));h+=sec('פערים להשלמה מישיבת המעטפת',gaps.length?gaps.map(x=>`<div class="dl"><span>${esc(x.text)}</span><span class="why">מפגישה ${fmtD(x.date)}</span></div>`).join(''):none('אין פערים פתוחים.'))}if(canGoals()){const g=goalCur(p),its=g?.items||[];h+=sec('מטרות'+(g&&GSTAGE[g.stage]?' · '+GSTAGE[g.stage]:''),its.length?its.map(it=>{const st=GSTAT[it.status||'open']||GSTAT.open;return `<div class="dl"><span><span class="gdom" style="--c:${GDCOL[it.domain]||'var(--cb)'}">${esc(it.domain||'')}</span>${esc(it.text)}${it.check?` <span class="why">· בדיקה ${gDate(it.check)}</span>`:''}</span><span style="color:${st[1]};font-weight:700">${st[0]}</span></div>`}).join(''):none('אין מטרות לתקופה הנוכחית.'))}const evs=EVENTS.filter(e=>(e.players||[]).includes(p)&&(e.until||e.from)>=t).sort((a,b)=>a.from.localeCompare(b.from));h+=sec('תחרויות ומחנות מתוכננים',evs.length?[['abroad','בחו״ל'],['home','בארץ']].map(([k,l])=>{const xs=evs.filter(e=>(e.where==='abroad')===(k==='abroad'));return xs.length?`<p class="sh-h" style="margin:8px 0 4px">${l}</p>${xs.map(e=>`<div class="dl"><span><b>${esc(e.title)}</b> · ${EVK[e.kind]||'תחרות'}${e.loc?' · '+esc(e.loc):''}</span><span>${fmtD(e.from)}${(e.until||e.from)!==e.from?'–'+fmtD(e.until):''}</span></div>${e.goals?`<p class="why" style="white-space:pre-wrap;margin:2px 0 6px"><b>יעדים:</b> ${esc(e.goals)}</p>`:''}`).join('')}`:''}).join(''):none('אין תחרויות או מחנות מתוכננים.'));h+=rankSec(p,sec);return h}function playerHtml(p){
+function playerMore(p){const t=todayStr(),none=x=>`<p class="why" style="margin:4px 0 0">${x}</p>`,sec=(title,body,red)=>`<div class="panel"${red?' style="border-inline-start:4px solid var(--red)"':''}><h3>${title}</h3>${body}</div>`;let h='';if(canPlan()){const pl=PLANS.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0],v=pl?.items?.[p];h+=sec('תכנון דו שבועי'+(pl?' · '+fmtD(pl.date):''),v?`<div style="line-height:1.6">${planLines(v)}</div>`:none(pl?'אין לו/ה חלק בתכנון האחרון.':'עדיין אין תכנון.'))}if(canMental()){const mx=mdCards()[p],nn=mx?MNOTES.filter(n=>n.plan===mx.id&&n.player===p):[];h+=sec('אימון מנטלי'+(mx?' · '+fmtD(mx.date):''),mx?`<ul class="ins" style="list-style:none">${plLines(mx.items[p]).map(plItem).join('')}</ul>${nn.length?`<p class="why" style="margin:6px 0 0">${nn.length===1?'הערה אחת מהמאמנים':nn.length+' הערות מהמאמנים'}</p>`:''}<button type="button" class="tbtn" data-tab="mental" style="margin-top:6px">${ic('mind')}לאימון המנטלי</button>`:none(mentalReady?'עדיין אין נקודות עבודה.':'טוען…'))}if(canInj()){auditOnce('view','injuries');const mine=INJ.filter(x=>x.player===p).sort((a,b)=>(b.from||'').localeCompare(a.from||'')),act=mine.filter(x=>!x.closed&&(!x.until||x.until>=t)),old=mine.filter(x=>!act.includes(x)),na=act.flatMap(x=>(x.appts||[]).filter(a=>a.date>=t)).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')))[0];h+=sec('פציעות',(act.map(x=>`<div class="dl"><span><b>${esc(x.what)}</b></span><span>${injSpan(x)}</span></div>${x.guide?`<p class="why" style="white-space:pre-wrap;margin:4px 0 8px">${esc(x.guide)}</p>`:''}`).join('')+(na?`<p class="why" style="margin:6px 0"><b>תור קרוב:</b> ${esc(na.kind)} · ${fmtD(na.date)}${na.time?' '+esc(na.time):''}${na.where?' · '+esc(na.where):''}</p>`:'')+(old.length?`<p class="why" style="margin:8px 0 2px"><b>${old.length===1?'פציעה קודמת אחת':old.length+' פציעות קודמות'}:</b></p>${old.map(x=>{const e=x.closedOn||x.until,n=e&&x.from?Math.round((parse(e)-parse(x.from))/864e5)+1:0;return `<div class="dl"><span>${esc(x.what)}</span><span class="why">${fmtD(x.from)}${e?'–'+fmtD(e):''}${n>0?` · ${n} ימים`:''}</span></div>`}).join('')}`:''))||none('אין פציעות רשומות.'),act.length)}if(canMeet()){const gaps=openTasks().filter(x=>taskFor(x.text,p)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));h+=sec('פערים להשלמה מישיבת המעטפת',gaps.length?gaps.map(x=>`<div class="dl"><span>${esc(x.text)}</span><span class="why">מפגישה ${fmtD(x.date)}</span></div>`).join(''):none('אין פערים פתוחים.'))}if(canGoals()){const g=goalCur(p),its=g?.items||[];h+=sec('מטרות'+(g&&GSTAGE[g.stage]?' · '+GSTAGE[g.stage]:''),its.length?its.map(it=>{const st=GSTAT[it.status||'open']||GSTAT.open;return `<div class="dl"><span><span class="gdom" style="--c:${GDCOL[it.domain]||'var(--cb)'}">${esc(it.domain||'')}</span>${esc(it.text)}${it.check?` <span class="why">· בדיקה ${gDate(it.check)}</span>`:''}</span><span style="color:${st[1]};font-weight:700">${st[0]}</span></div>`}).join(''):none('אין מטרות לתקופה הנוכחית.'))}if(canSums())h+=sec('סיכומי תחרויות',smPlayer(p)||none('עדיין אין סיכום תחרות.'));const evs=EVENTS.filter(e=>(e.players||[]).includes(p)&&(e.until||e.from)>=t).sort((a,b)=>a.from.localeCompare(b.from));h+=sec('תחרויות ומחנות מתוכננים',evs.length?[['abroad','בחו״ל'],['home','בארץ']].map(([k,l])=>{const xs=evs.filter(e=>(e.where==='abroad')===(k==='abroad'));return xs.length?`<p class="sh-h" style="margin:8px 0 4px">${l}</p>${xs.map(e=>`<div class="dl"><span><b>${esc(e.title)}</b> · ${EVK[e.kind]||'תחרות'}${e.loc?' · '+esc(e.loc):''}</span><span>${fmtD(e.from)}${(e.until||e.from)!==e.from?'–'+fmtD(e.until):''}</span></div>${e.goals?`<p class="why" style="white-space:pre-wrap;margin:2px 0 6px"><b>יעדים:</b> ${esc(e.goals)}</p>`:''}`).join('')}`:''}).join(''):none('אין תחרויות או מחנות מתוכננים.'));h+=rankSec(p,sec);return h}function playerHtml(p){
   const hist=history().filter(reportable),reg=isReg(p);
   if(!reg){let n=0;hist.forEach(h=>{if(h.ses.ext.some(e=>e.n===p&&e.st!=='out'))n++});return `<p class="sh-lead">אקסטרני · הגיע/ה ל-${n} אימונים</p>`}
   const log=playerLog(p,hist),m=monthHist(),ml=playerLog(p,m),miss={};log.forEach(x=>{if(!x.in)miss[x.why]=(miss[x.why]||0)+1});
@@ -1997,6 +2009,7 @@ function renderCal(){
     <p class="note" style="margin:8px 0 0">פס מלא = בחו״ל · פס מפוספס = בארץ · הקו האדום = היום.${ui.calP?' מוצג רק '+esc(ui.calP)+'. לחיצה נוספת על השם מציגה את כולם.':' לחיצה על שם מציגה רק את הלוח שלו.'}</p></div>`;
   const ed=ui.evEdit,cur=ed&&ed!=='new'?EVENTS.find(e=>e.id===ed):null,sel=new Set(cur?.players||[]);
   const inp='width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:48px';
+  const coachPick=[...new Set([...(isMgr()?cfg.list.map(c=>c.name):coachNames()),...(cur?.coaches||[])])];
   const form=`<form class="panel roster" id="evf"><h3>${cur?'עריכת אירוע':'אירוע חדש'}</h3>
     <label for="ev-title">שם</label><input id="ev-title" maxlength="80" value="${esc(cur?.title||'')}" placeholder="למשל: אליפות אירופה לנוער" style="${inp}">
     <label for="ev-kind">סוג</label><select id="ev-kind" style="${inp}">${Object.entries(EVK).map(([k,v])=>`<option value="${k}"${(cur?.kind||'comp')===k?' selected':''}>${v}</option>`).join('')}</select>
@@ -2005,23 +2018,165 @@ function renderCal(){
     ${['from','until'].map(f=>{const v=cur?.[f]||(f==='until'?cur?.from:'')||'';return `<label for="dpb-${f}">${f==='from'?'תאריך יציאה':'תאריך חזרה'}</label><input id="ev-${f}" type="hidden" value="${esc(v)}"><button type="button" class="dpbtn${v?'':' empty'}" id="dpb-${f}" data-dpopen="${f}" aria-expanded="false" aria-controls="dp-${f}">${dpLabel(v)}</button><div class="dp" id="dp-${f}" hidden></div>`}).join('')}
     <label>מי משתתף</label><div class="chips2" style="margin-bottom:6px"><button type="button" class="tbtn" data-evall="1">כולם</button><button type="button" class="tbtn" data-evall="0">אף אחד</button></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px">${GROUPS.a.p.map(p=>`<label style="display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:500;color:var(--ink);background:var(--card2);border-radius:10px;padding:8px 10px"><input type="checkbox" name="evp" value="${esc(p)}"${sel.has(p)?' checked':''} style="width:20px;height:20px;accent-color:${pColor(p)}"><i style="width:10px;height:10px;border-radius:50%;background:${pColor(p)}"></i>${esc(p)}</label>`).join('')}</div>
+    <label>מי המאמן שטס (לא חובה)</label>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px">${coachPick.map(c=>`<label style="display:flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:500;color:var(--ink);background:var(--card2);border-radius:10px;padding:8px 10px"><input type="checkbox" name="evc" value="${esc(c)}"${(cur?.coaches||[]).includes(c)?' checked':''} style="width:20px;height:20px;accent-color:var(--cb)">${esc(c)}</label>`).join('')}</div>
+    <input id="ev-coach" maxlength="40" placeholder="מאמן אחר" aria-label="מאמן אחר" autocomplete="off" style="${inp};margin-top:6px"><p class="why">מאמן שמסומן כאן יוכל לכתוב את סיכום התחרות מהטלפון שלו.</p>
     <label for="ev-goals">יעדים לתחרות (לא חובה)</label><textarea id="ev-goals" maxlength="800" placeholder="למשל: להגיע לרבע גמר, לשפר אחוזי הגשה ראשונה" style="min-height:80px">${esc(cur?.goals||'')}</textarea>
     <label for="ev-notes">הערות (לא חובה)</label><textarea id="ev-notes" maxlength="600" style="min-height:80px">${esc(cur?.notes||'')}</textarea>
     <button class="pill blue" type="submit">${ic('check')}שמירה</button><button type="button" class="linkbtn" data-evcancel="1" style="margin-top:6px">ביטול</button><p class="why" id="everr" role="alert"></p></form>`;
   const byMonth={};evs.forEach(e=>{const k=e.from.slice(0,7);(byMonth[k]=byMonth[k]||[]).push(e)});
   const card=e=>`<div class="panel pc" data-evcard="${esc(e.id)}"><div class="pch"><i class="dot" style="--c:${e.where==='abroad'?'var(--cb)':'var(--cg)'}">${ic(e.kind==='camp'?'users':'chart')}</i><span class="pcn"><b>${esc(e.title)}</b><small style="direction:rtl;text-align:start">${EVK[e.kind]||''}${EVKW[e.kind]?'':' · '+(EVW[e.where]||'')}${e.loc?' · '+esc(e.loc):''}</small></span></div>
-    <p class="why" style="margin:0 0 8px">${fmtD(e.from)}${(e.until||e.from)!==e.from?' – '+fmtD(e.until):''} · ${evDays(e)} ימים</p>
+    <p class="why" style="margin:0 0 8px">${fmtD(e.from)}${(e.until||e.from)!==e.from?' – '+fmtD(e.until):''} · ${evDays(e)} ימים${e.coaches?.length?' · טס/ה: <b>'+esc(e.coaches.join(', '))+'</b>':''}</p>
     <div class="chips2" style="margin:0 0 8px">${(e.players||[]).map(p=>`<span class="chip" style="background:${pColor(p)}22;color:var(--ink);box-shadow:inset 0 0 0 1.5px ${pColor(p)}">${esc(p)}</span>`).join('')}</div>
     ${e.goals?`<div class="recap" style="margin:0 0 8px;white-space:pre-wrap;box-shadow:inset 3px 0 0 var(--cb)"><b>יעדים:</b> ${esc(e.goals)}</div>`:''}
     ${e.notes?`<div class="recap" style="margin:0 0 8px;white-space:pre-wrap">${esc(e.notes)}</div>`:''}
+    ${smCan(e)&&e.from<=todayStr()?`<button type="button" class="pill blue" data-smopen="${esc(e.id)}" style="margin:0 0 8px">${ic('pen')}סיכום תחרות</button>`:''}
     ${canEvents()?`<div class="chips2"><button class="tbtn" data-evedit="${esc(e.id)}">עריכה</button>${canEvents()?`<button class="tbtn red" data-evdel="${esc(e.id)}">${ui.evDel===e.id?'למחוק?':'מחיקה'}</button>`:''}</div>`:''}</div>`;
+  const old=EVENTS.filter(e=>(e.until||e.from)<s0&&(!ui.calP||(e.players||[]).includes(ui.calP))).sort((a,b)=>b.from.localeCompare(a.from));
   const MF=['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
   const oldTl=$('tl'),keep=oldTl&&oldTl.dataset.z===z?oldTl.scrollLeft:null;
   $('view').innerHTML=`${canEvents()?(ed?form:`<button class="pill green" data-evedit="new" style="width:100%;margin-bottom:16px">${ic('plus')}הוספת תחרות או מחנה</button>`):''}
     ${!evReady?'<p class="why">טוען…</p>':''}${gantt}
-    ${evs.length?Object.entries(byMonth).map(([k,l])=>`<h2 class="sec-t">${MF[+k.slice(5)-1]} ${k.slice(0,4)}</h2>${l.map(card).join('')}`).join(''):`<div class="panel empty">${ic('cal','xl')}<p>${ui.calP?'אין אירועים ל'+esc(ui.calP)+' בשנה הקרובה':'עוד אין אירועים בשנה הקרובה'}</p></div>`}`;
+    ${evs.length?Object.entries(byMonth).map(([k,l])=>`<h2 class="sec-t">${MF[+k.slice(5)-1]} ${k.slice(0,4)}</h2>${l.map(card).join('')}`).join(''):`<div class="panel empty">${ic('cal','xl')}<p>${ui.calP?'אין אירועים ל'+esc(ui.calP)+' בשנה הקרובה':'עוד אין אירועים בשנה הקרובה'}</p></div>`}
+    ${old.length?`<h2 class="sec-t">תחרויות שהיו</h2>${old.slice(0,ui.calOld?200:4).map(card).join('')}${old.length>4&&!ui.calOld?`<button type="button" class="tbtn" data-calold="1">הצגת כל ${old.length} האירועים הקודמים</button>`:''}`:''}`;
   const tl=$('tl');if(tl&&DW){if(keep!==null)tl.scrollLeft=keep;else{const x=(pos(todayStr())/100)*W-24;tl.scrollLeft=getComputedStyle(tl).direction==='rtl'?-Math.max(0,x):Math.max(0,x)}}
 }
+
+/* ---------- competition summary: written by the coach who flew, one record per player and one for the whole group.
+   Every record is saved on its own, a moment after typing stops; unsaved text stays in memory until the server confirms it. ---------- */
+const SMP={mental:['מנטלי','#7A4FB5',['שליטה עצמית','דיבור פנימי','ניהול יתרון','מול שחקנים חזקים','ריכוז וקצב','התמודדות עם קושי','שפת גוף','ניהול כעסים','לחץ ופחד']],
+  tech:['טכני וטקטי','#0071E3',['סרבים','קבלות','פליפ בקהנד','התקפה ראשונה','ספין על צ׳ופ','פורהנד','בקהנד','תנועה והמשכיות','שיווי משקל','קווים ישרים ואמצע','זוויות ומיקומים']],
+  next:['המלצות להמשך','#B25E00',[]]};
+const SMT={tech:['טכניקה','#0071E3',['סרבים וקבלות','זוויות ומיקומים','ראלי בקהנד','פרס בקהנד','מול ספין איכותי','הפקת איכות']],
+  tact:['טקטיקה','#7A4FB5',['קריאת היריב','קווים ישרים','משחק על חולשות היריב']],
+  care:['מעטפת, משמעת ונבחרת','#B25E00',['משמעת','רוטינה לפני משחק','חוסן מנטלי','ציוד','מחנות נבחרת']]};
+const SMTEAM='_team',smParts=p=>p===SMTEAM?SMT:SMP;
+let SUMS=[],sumReady=false,smDraft={},smTimer={},smBusy={},smBad={},smWatched=new Set();
+const canSums=()=>isMgr()||me?.sums===true;
+const smFlies=e=>!!me?.name&&(e?.coaches||[]).includes(me.name);
+const smCan=e=>!!e&&e.kind!=='camp'&&(canSums()||smFlies(e)),smWrite=e=>!!e&&e.kind!=='camp'&&(isMgr()||smFlies(e));
+const smId=(ev,p)=>ev+'~'+String(p).replace(/\//g,'-');
+const smRec=(ev,p)=>SUMS.find(x=>x.id===smId(ev,p));
+const smRows=a=>(Array.isArray(a)?a:[]).filter(r=>r&&(String(r.t||'').trim()||String(r.x||'').trim()));
+// a record counts as filled when at least one point has text, not only a heading
+const smFull=(r,p)=>!!r&&Object.keys(smParts(p)).some(k=>smRows(r[k]).some(x=>String(x.x||'').trim()));
+const smNames=e=>[...(e.players||[]),...SUMS.filter(x=>x.ev===e.id&&x.player&&!(e.players||[]).includes(x.player)&&smFull(x,x.player)).map(x=>x.player)];
+const smLate=()=>Object.values(smDraft).some(w=>w.base||Object.values(w.d).some(a=>smRows(a).length));
+function smReset(){Object.values(smTimer).forEach(clearTimeout);SUMS=[];sumReady=false;smDraft={};smTimer={};smBusy={};smBad={};smWatched=new Set();ui.smEv=null;ui.smP=null}
+// a coach without the general permission may read only the records of competitions they flew to, one by one
+function smWatch(e){
+  if(!e||canSums()||!smFlies(e)||!db)return;
+  [...(e.players||[]),SMTEAM].forEach(p=>{const id=smId(e.id,p);if(smWatched.has(id))return;smWatched.add(id);
+    unsub['sum:'+id]=db.doc('summaries/'+id).onSnapshot(d=>{SUMS=SUMS.filter(x=>x.id!==id);if(d.exists)SUMS.push({id,...d.data()});safeRender()},
+      err=>{smWatched.delete(id);setStatus('לא הצלחתי לטעון את הסיכום ('+errText(err)+')',true)})});
+}
+// every competition this person flew to, from its first day and for good: the newest and the unfinished as buttons, older finished ones folded under one line
+function smMine(){const t=todayStr();return EVENTS.filter(e=>e.kind!=='camp'&&smFlies(e)&&e.from<=t).sort((a,b)=>b.from.localeCompare(a.from)).map(e=>{smWatch(e);const all=e.players||[],n=all.filter(p=>smFull(smRec(e.id,p),p)).length;return {e,n,all:all.length,done:n>=all.length}})}
+function smDueHtml(){
+  const l=smMine(),btn=({e,n,all,done})=>`<button type="button" class="smdue${done?' ok':''}" data-smopen="${esc(e.id)}">${ic(done?'check':'pen')}<span><b>סיכום תחרות: ${esc(e.title)}</b><small>${done?'נכתב לכולם · אפשר לערוך':n?`נכתבו ${n} מתוך ${all} שחקנים`:'עוד לא נכתב סיכום'}</small></span>${ic('fwd')}</button>`;
+  const top=l.filter((x,i)=>!i||!x.done),old=l.filter((x,i)=>i&&x.done);
+  return top.map(btn).join('')+(old.length?`<details class="smd smold"><summary>${old.length===1?'עוד סיכום תחרות אחד':'עוד '+old.length+' סיכומי תחרויות'}</summary>${old.map(btn).join('')}</details>`:'');
+}
+function smShow(r,p,skip=[]){return Object.entries(smParts(p)).filter(([k])=>!skip.includes(k)).map(([k,[n,c]])=>{const l=smRows(r?.[k]);
+  return l.length?`<div class="smv" style="--c:${c}"><h4>${n}</h4><ul>${l.map(x=>`<li>${x.t?`<b>${esc(x.t)}${x.x?':':''}</b> `:''}${esc(x.x||'')}</li>`).join('')}</ul></div>`:''}).join('')}
+function smStatus(id){
+  if(smBad[id]==='conflict')return `<span class="bad">מאמן אחר עדכן את הסיכום הזה בינתיים. מה לשמור?</span> <button type="button" class="tbtn" data-smkeep="${esc(id)}">את מה שכתבתי</button> <button type="button" class="tbtn" data-smdrop="${esc(id)}">את הגרסה שלו</button>`;
+  if(smBad[id])return `<span class="bad">לא נשמר (${esc(smBad[id])}). הטקסט נשאר כאן.</span> <button type="button" class="tbtn" data-smretry="${esc(id)}">ניסיון נוסף</button>`;
+  return smDraft[id]?'שומר…':smRec(ui.smEv,ui.smP)?'✓ נשמר':'נשמר לבד תוך כדי כתיבה';
+}
+function smPaint(id){const el=$('smst');if(el&&id===smId(ui.smEv,ui.smP))el.innerHTML=smStatus(id)}
+// text boxes grow with what is written; browsers that cannot do it by themselves get a height
+const smGrows=!!globalThis.CSS?.supports?.('field-sizing','content');
+function smGrow(t){if(smGrows||t?.tagName!=='TEXTAREA')return;const y=globalThis.scrollY;t.style.height='auto';t.style.height=t.scrollHeight+2+'px';if(globalThis.scrollY!==y)scrollTo(0,y)}
+function smCollect(){
+  const f=$('smf');if(!f)return null;const id=f.dataset.id,p=f.dataset.p,d={};
+  Object.keys(smParts(p)).forEach(k=>d[k]=[...f.querySelectorAll(`[data-smrow="${k}"]`)].map(r=>({t:r.querySelector('input').value.slice(0,60),x:r.querySelector('textarea').value.slice(0,1500)})));
+  return {id,p,d,base:+f.dataset.base||0};
+}
+// the base is the version this form was drawn from, so an update by someone else while typing is noticed
+function smTouch(){ // take what is on screen into the draft and save soon
+  const c=smCollect(),e=EVENTS.find(x=>x.id===ui.smEv);if(!c||!smWrite(e))return null;
+  const old=smDraft[c.id],n=smDraft[c.id]={ev:e.id,p:c.p,d:c.d,base:old?old.base:c.base,v:(old?.v||0)+1};
+  smPaint(c.id);if(smBad[c.id]!=='conflict')smSoon(c.id);return n;
+}
+function smSoon(id,ms=1200){clearTimeout(smTimer[id]);smTimer[id]=setTimeout(()=>smSave(id),ms)}
+async function smSave(id,force){
+  clearTimeout(smTimer[id]);const w=smDraft[id];if(!w||!db)return;
+  if(smBusy[id])return smSoon(id,400);
+  const e=EVENTS.find(x=>x.id===w.ev),had=smRec(w.ev,w.p),parts=Object.keys(smParts(w.p)),epoch=syncEpoch;
+  const body={};parts.forEach(k=>body[k]=smRows(w.d[k]).slice(0,25).map(r=>({t:r.t.trim(),x:r.x.trim()})));
+  if(!had&&!w.base&&!parts.some(k=>body[k].length)){smPaint(id);return} // only empty rows: nothing to store yet
+  smBusy[id]=true;const ts=Math.max(Date.now(),w.base+1),v=w.v,ref=db.doc('summaries/'+id);
+  const data={ev:w.ev,title:String(e?.title||had?.title||'').slice(0,100),from:e?.from||had?.from||'',until:e?.until||e?.from||had?.until||'',player:w.p===SMTEAM?'':w.p,...body,by:me?.name||'',ts};
+  try{
+    await db.runTransaction(async tx=>{const s=await tx.get(ref);
+      if(!force&&(s.exists?s.data().ts||0:0)!==w.base)throw Object.assign(new Error('conflict'),{code:'sm-conflict'});tx.set(ref,data)});
+    if(epoch!==syncEpoch)return;
+    delete smBad[id];SUMS=SUMS.filter(x=>x.id!==id);SUMS.push({id,...data});
+    if(smDraft[id]?.v===v)delete smDraft[id];else if(smDraft[id]){smDraft[id].base=ts;smSoon(id,400)}
+    if($('smf')?.dataset.id===id)$('smf').dataset.base=ts;
+  }catch(err){if(epoch!==syncEpoch)return;smBad[id]=err?.code==='sm-conflict'?'conflict':errText(err)}
+  finally{if(epoch===syncEpoch){delete smBusy[id];smPaint(id)}}
+}
+function smEditRows(fn,focus){ // change the list of points, keep everything typed
+  const w=smTouch();if(!w)return;fn(w.d);w.v++;pending=false;render();
+  if(focus){const r=[...document.querySelectorAll(`[data-smrow="${focus.k}"]`)].at(-1);r?.querySelector(focus.head?'input':'textarea')?.focus()}
+}
+function smClick(ds){
+  if(ds.smopen){const e=EVENTS.find(x=>x.id===ds.smopen);if(!smCan(e))return true;ui.tab='sum';ui.smEv=e.id;ui.smDel=null;smWatch(e);
+    ui.smP=ds.smp!==undefined?ds.smp||null:null;render();scrollTo({top:0});return true}
+  if(ui.tab!=='sum')return false;
+  const go=p=>{const c=$('smf')?.dataset.id;if(c&&smDraft[c]&&!smBad[c])void smSave(c);ui.smP=p;ui.smDel=null;pending=false;document.activeElement?.blur();render();scrollTo({top:0})};
+  if(ds.smgo!==undefined){go(ds.smgo||null);return true}
+  if(ds.smadd){const k=ds.smadd,t=ds.smt||'';smEditRows(d=>d[k].push({t,x:''}),{k,head:!t});return true}
+  if(ds.smdel){const [k,i]=ds.smdel.split('|'),c=smCollect(),r=c?.d[k]?.[+i];if(!r)return true;
+    if(r.x.trim()&&ui.smDel!==ds.smdel){smEditRows(()=>{});ui.smDel=ds.smdel;render();return true}
+    ui.smDel=null;smEditRows(d=>d[k].splice(+i,1));return true}
+  if(ds.smretry){delete smBad[ds.smretry];smPaint(ds.smretry);void smSave(ds.smretry);return true}
+  if(ds.smkeep){delete smBad[ds.smkeep];smPaint(ds.smkeep);void smSave(ds.smkeep,true);return true}
+  if(ds.smdrop){delete smBad[ds.smdrop];delete smDraft[ds.smdrop];pending=false;render();return true}
+  return false;
+}
+function renderSum(){
+  const e=EVENTS.find(x=>x.id===ui.smEv);
+  if(!smCan(e)){if(!evReady){$('view').innerHTML='<p class="why">טוען…</p>';return}ui.tab='cal';ui.smEv=ui.smP=null;renderHead();return renderCal()}
+  smWatch(e);const w=smWrite(e),names=smNames(e),order=[...(e.players||[]),SMTEAM],label=p=>p===SMTEAM?'כל הקבוצה':p;
+  const done=names.filter(p=>smFull(smRec(e.id,p),p)).length;
+  const head=`<div class="panel"><h3>${esc(e.title)}</h3><p class="why" style="margin:0">${fmtD(e.from)}${(e.until||e.from)!==e.from?' – '+fmtD(e.until):''}${e.loc?' · '+esc(e.loc):''}${e.coaches?.length?' · טס/ה: '+esc(e.coaches.join(', ')):''}</p>
+    ${e.goals?`<div class="recap" style="margin:10px 0 0;white-space:pre-wrap;box-shadow:inset 3px 0 0 var(--cb)"><b>היעדים שנקבעו:</b> ${esc(e.goals)}</div>`:''}</div>`;
+  const p=w&&order.includes(ui.smP)?ui.smP:null;
+  const pick=w?`<div class="chips2 smpick" role="group" aria-label="על מי כותבים">${order.map(x=>{const f=smFull(smDraft[smId(e.id,x)]?.d||smRec(e.id,x),x);return `<button type="button" class="gchip" data-smgo="${esc(x)}" aria-pressed="${x===p}" style="--c:var(--cb)">${f?'✓ ':''}${esc(label(x))}</button>`}).join('')}</div>`:'';
+  if(!p){
+    const card=x=>{const r=smRec(e.id,x),b=smShow(r,x);return `<div class="panel" data-smcard="${esc(x)}"><h3>${esc(label(x))}</h3>${b||'<p class="why" style="margin:4px 0 0">עוד לא נכתב סיכום.</p>'}${b&&r.by?`<p class="why" style="margin:10px 0 0">כתב/ה: ${esc(r.by)} · ${dm(new Date(r.ts))}</p>`:''}${w&&order.includes(x)?`<button type="button" class="tbtn" data-smgo="${esc(x)}" style="margin-top:10px">${ic('pen')}${b?'עריכה':'כתיבה'}</button>`:''}</div>`};
+    const first=(e.players||[]).find(x=>!smFull(smRec(e.id,x),x));
+    $('view').innerHTML=`${head}${w&&first?`<button type="button" class="pill green" data-smgo="${esc(first)}" style="width:100%;margin-bottom:14px">${ic('pen')}${done?'המשך: ':'מתחילים: '}${esc(first)}</button>`:''}
+      <p class="why" style="margin:0 4px 12px">נכתבו סיכומים ל-${done} מתוך ${names.length} שחקנים.</p>${names.map(card).join('')}${card(SMTEAM)}`;
+    return;
+  }
+  const id=smId(e.id,p),r=smDraft[id]?.d||smRec(e.id,p)||{},parts=smParts(p);
+  const used=k=>new Set((r[k]||[]).map(x=>String(x.t||'').trim()));
+  // recommendations are offered from the topics already written about this player
+  const sug=k=>(k==='next'?[...new Set([...(r.mental||[]),...(r.tech||[])].map(x=>String(x.t||'').trim()).filter(Boolean))]:parts[k][2]).filter(t=>!used(k).has(t));
+  const row=(k,x,i)=>{const key=k+'|'+i;return `<div class="smr" data-smrow="${k}"><div class="smr-h"><input maxlength="60" value="${esc(x.t||'')}" placeholder="נושא" aria-label="נושא" autocomplete="off"><button type="button" class="smx" data-smdel="${key}" aria-label="מחיקת הנקודה">${ui.smDel===key?'למחוק?':ic('x')}</button></div>
+    <textarea maxlength="1500" rows="3" aria-label="${esc(x.t||'פירוט')}" placeholder="${k==='next'||k==='care'?'מה עושים, ועם מי':'מה ראיתם בתחרות'}">${esc(x.x||'')}</textarea></div>`};
+  const i=order.indexOf(p),nx=order[i+1];
+  $('view').innerHTML=`${pick}<form id="smf" data-id="${esc(id)}" data-base="${smDraft[id]?.base??(smRec(e.id,p)?.ts||0)}" data-p="${esc(p)}"><h2 class="sec-t" style="margin-top:4px">${esc(label(p))}</h2><p class="why smst" id="smst" role="status">${smStatus(id)}</p>
+    ${e.goals&&p!==SMTEAM?`<div class="recap" style="margin:0 0 12px;white-space:pre-wrap"><b>יעדים לתחרות:</b> ${esc(e.goals)}</div>`:''}
+    ${Object.entries(parts).map(([k,[n,c]])=>`<section class="panel sms" style="--c:${c}" data-smsec="${k}"><h3>${n}</h3>${(r[k]||[]).map((x,j)=>row(k,x,j)).join('')}
+      <div class="chips2">${sug(k).map(t=>`<button type="button" class="tbtn" data-smadd="${k}" data-smt="${esc(t)}">+ ${esc(t)}</button>`).join('')}<button type="button" class="tbtn" data-smadd="${k}">+ ${k==='next'?'המלצה':'נושא אחר'}</button></div></section>`).join('')}
+    ${nx?`<button type="button" class="pill green" data-smgo="${esc(nx)}">הבא: ${esc(label(nx))}</button>`:''}<button type="button" class="${nx?'linkbtn':'pill blue'}" data-smgo="" style="margin-top:6px">${nx?'לסיכום המלא':'סיום · לסיכום המלא'}</button></form>`;
+  $('smf').querySelectorAll('textarea').forEach(smGrow);
+}
+// in the player's card: the latest summary, what to work on first
+function smPlayer(p){
+  const l=SUMS.filter(x=>x.player===p&&smFull(x,p)).sort((a,b)=>(b.from||'').localeCompare(a.from||''));if(!l.length)return '';
+  const one=(x,open)=>`<p class="why" style="margin:4px 0 6px"><b>${esc(x.title)}</b> · ${fmtD(x.from)}.${String(x.from).slice(0,4)}${x.by?' · '+esc(x.by):''}</p>${open&&smRows(x.next).length?smShow({next:x.next},p)+(smShow(x,p,['next'])?`<details class="smd"><summary>מה ראינו בתחרות</summary>${smShow(x,p,['next'])}</details>`:''):smShow(x,p)}`;
+  return one(l[0],true)+(l.length>1?`<details class="smd"><summary>${l.length===2?'סיכום קודם':(l.length-1)+' סיכומים קודמים'}</summary>${l.slice(1).map(x=>one(x)).join('<hr>')}</details>`:'');
+}
+document.addEventListener('input',e=>{if(e.target.closest?.('#smf')){smGrow(e.target);smTouch()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')Object.keys(smDraft).forEach(id=>{if(!smBad[id])void smSave(id)})});
+addEventListener('beforeunload',e=>{if(smLate()){e.preventDefault();e.returnValue=''}});
+addEventListener('online',()=>Object.keys(smDraft).forEach(id=>{if(smBad[id]!=='conflict'){delete smBad[id];smSoon(id,300)}}));
 
 /* ---------- injuries: who is injured, since when, until when, and the medical guidance ---------- */
 // an injury counts on a date when it started by then, is not marked healed, and its expected return is not before that date
@@ -2093,6 +2248,7 @@ function renderPerm(){
     ${c.admin?'':`<button class="gchip mgr" style="--c:#7A4FB5" data-flag="mental" data-who="${esc(c.id)}" aria-pressed="${!!c.mental}">${ic('mind')}גישה לאימון מנטלי</button>`}
     ${c.admin?'':`<button class="gchip mgr" style="--c:#7A4FB5" data-flag="mentalLead" data-who="${esc(c.id)}" aria-pressed="${!!c.mentalLead}">${ic('pen')}מאמנת מנטלית · כותבת נקודות</button>`}
     ${c.admin?'':`<button class="gchip mgr" style="--c:var(--cb)" data-flag="events" data-who="${esc(c.id)}" aria-pressed="${!!c.events}">${ic('cal')}עריכת לוח תחרויות</button>`}
+    ${c.admin?'':`<button class="gchip mgr" style="--c:var(--cb)" data-flag="sums" data-who="${esc(c.id)}" aria-pressed="${!!c.sums}">${ic('pen')}קריאת סיכומי תחרויות</button>`}
     ${c.admin?'':`<p class="why">אימוני טניס:</p>`}
     ${c.admin?'':`<div class="chips2">${SLOTS.filter(x=>catOf(x.id)!=='f').map(x=>`<button class="gchip" data-cat="${catOf(x.id)}" data-toggle="${esc(c.id)}" data-slot2="${x.id}" aria-pressed="${(c.slots||[]).includes(x.id)}">${ic(catOf(x.id))}${x.n}</button>`).join('')}</div>`}
     ${c.admin?'':`<p class="why">אימוני כושר:</p><div class="chips2">${SLOTS.filter(x=>catOf(x.id)==='f').map(x=>`<button class="gchip" data-cat="f" data-toggle="${esc(c.id)}" data-slot2="${x.id}" aria-pressed="${(c.slots||[]).includes(x.id)}">${ic('f')}${x.n}</button>`).join('')}</div>`}</div>`};
@@ -2108,7 +2264,7 @@ function renderPerm(){
   <form class="panel roster" id="coachf"><h3>מאמנים קבועים</h3><p class="why">מי מאמן בדרך כלל בכל אימון. אפשר עדיין לשנות לאימון מסוים בתוך כרטיס האימון.</p>
     ${SCHED.map((sl,d)=>sl.map(x=>`<label for="dc-${d}-${x.id}">יום ${DAYN[d]} · ${x.n}</label><input class="dcin" id="dc-${d}-${x.id}" data-key="${d}_${x.id}" value="${esc(defCoach(d,x.id))}" maxlength="40" autocomplete="off" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:44px">`).join('')).join('')}
     <button class="pill blue" type="submit">${ic('check')}שמירת המאמנים הקבועים</button><p class="why" id="coacherr" role="alert"></p></form>
-  <form class="panel roster" id="rankf"><h3>עדכון דירוג</h3><p class="why">מדביקים כאן את נתוני הדירוג של החודש (JSON). העדכון החודשי משתמש בזה. אם החודש כבר קיים, הוא מוחלף.</p><label for="rk-json">נתוני הדירוג</label><textarea id="rk-json" dir="ltr" style="min-height:90px"></textarea><button class="pill blue" type="submit">${ic('check')}שמירת הדירוג</button><p class="why" id="rankerr" role="alert">${esc(ui.rkMsg||'')}</p></form><div class="panel roster" id="bkpanel"><h3>גיבוי נתונים</h3><p class="why">מוריד למחשב או לטלפון קובץ עם כל הנתונים: נוכחות, שחקנים, הרשאות, פציעות, תחרויות, ישיבות, תכנונים ומטרות. הקובץ כולל פרטים אישיים ורפואיים: שמרו אותו רק אצלכם ואל תעלו אותו ל-GitHub או לצ׳אט.</p>
+  <form class="panel roster" id="rankf"><h3>עדכון דירוג</h3><p class="why">מדביקים כאן את נתוני הדירוג של החודש (JSON). העדכון החודשי משתמש בזה. אם החודש כבר קיים, הוא מוחלף.</p><label for="rk-json">נתוני הדירוג</label><textarea id="rk-json" dir="ltr" style="min-height:90px"></textarea><button class="pill blue" type="submit">${ic('check')}שמירת הדירוג</button><p class="why" id="rankerr" role="alert">${esc(ui.rkMsg||'')}</p></form><div class="panel roster" id="bkpanel"><h3>גיבוי נתונים</h3><p class="why">מוריד למחשב או לטלפון קובץ עם כל הנתונים: נוכחות, שחקנים, הרשאות, פציעות, תחרויות וסיכומים, ישיבות, תכנונים ומטרות. הקובץ כולל פרטים אישיים ורפואיים: שמרו אותו רק אצלכם ואל תעלו אותו ל-GitHub או לצ׳אט.</p>
 <label class="why" for="bk-p1">סיסמה לקובץ (לפחות 10 תווים). בלעדיה אי אפשר לפתוח את הגיבוי, גם לא אנחנו: שמרו אותה בנפרד מהקובץ.</label> <input id="bk-p1" type="password" autocomplete="new-password" placeholder="סיסמה לקובץ" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:44px;margin:6px 0"> <input id="bk-p2" type="password" autocomplete="new-password" placeholder="שוב את אותה סיסמה" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:44px;margin:0 0 8px"> <button class="pill blue" type="button" data-backup="1">${ic('dl')}הורדת קובץ גיבוי מוצפן</button><p class="why" id="backupmsg" role="status">${esc(ui.bkMsg||'')}</p></div> <div class="panel roster"><h3>שחזור מגיבוי</h3><p class="why">בוחרים קובץ גיבוי ומקלידים את הסיסמה שלו. קודם מוצג מה יש בקובץ. השחזור מוסיף רק רשומות שחסרות עכשיו ולא דורס שום דבר קיים.</p> <input id="rs-file" type="file" accept=".wgb,.json,application/json" style="margin:6px 0"> <input id="rs-pass" type="password" autocomplete="off" placeholder="סיסמת הקובץ" style="width:100%;font-size:17px;padding:10px 12px;border:0;border-radius:12px;background:var(--card2);min-height:44px;margin:0 0 8px"> <button class="pill blue" type="button" data-rscheck="1">${ic('check')}בדיקת הקובץ</button><div id="rsmsg" role="status">${ui.rsHtml||''}</div></div> <div class="panel roster"><h3>יומן גישה</h3><p class="why">מי נכנס, מי צפה בפציעות ומי שינה פציעות, הרשאות או הוריד גיבוי. השורות נשמרות עם שעת השרת ואי אפשר לשנות או למחוק אותן.</p> <button class="pill blue" type="button" data-auditload="1">${ic('list')}הצגת 200 הפעולות האחרונות</button><div id="auditlist" role="status">${ui.auditHtml||''}</div></div>`;
 }
 
@@ -2187,10 +2343,10 @@ function render(){
   if(gated()){ui.tab='gate';ui.sel=null;closeSheet()}
   else if(ui.tab==='gate')ui.tab='home';
   // coaches skip the dashboard, reports and permissions: they land straight on today's sessions in the weekly board
-  if(!gated()&&!isMgr()&&typeof ui.tab!=='number'&&!(ui.tab==='inj'&&canInj())&&ui.tab!=='cal'&&ui.tab!=='rk'&&!(ui.tab==='meet'&&canMeet())&&!(ui.tab==='plan'&&canPlan())&&!(ui.tab==='goals'&&canGoals())&&!(ui.tab==='mental'&&canMental())){ui.week=ymd(sunday(new Date()));ui.tab=Math.min(new Date().getDay(),5);ui.sel=null}
+  if(!gated()&&!isMgr()&&typeof ui.tab!=='number'&&!(ui.tab==='inj'&&canInj())&&ui.tab!=='cal'&&ui.tab!=='sum'&&ui.tab!=='rk'&&!(ui.tab==='meet'&&canMeet())&&!(ui.tab==='plan'&&canPlan())&&!(ui.tab==='goals'&&canGoals())&&!(ui.tab==='mental'&&canMental())){ui.week=ymd(sunday(new Date()));ui.tab=Math.min(new Date().getDay(),5);ui.sel=null}
   const scr=ui.tab+'|'+ui.week+'|'+(ui.sel||'')+'|'+authState+accessState,fresh=scr!==lastScreen;lastScreen=scr;
   renderHead();
-  if(ui.tab==='gate')renderGate();else if(ui.tab==='perm')renderPerm();else if(ui.tab==='inj')renderInj();else if(ui.tab==='rk')renderRk();else if(ui.tab==='cal')renderCal();else if(ui.tab==='meet')renderMeet();else if(ui.tab==='plan')renderPlan();else if(ui.tab==='goals')renderGoals();else if(ui.tab==='mental')renderMental();
+  if(ui.tab==='gate')renderGate();else if(ui.tab==='perm')renderPerm();else if(ui.tab==='inj')renderInj();else if(ui.tab==='rk')renderRk();else if(ui.tab==='cal')renderCal();else if(ui.tab==='sum')renderSum();else if(ui.tab==='meet')renderMeet();else if(ui.tab==='plan')renderPlan();else if(ui.tab==='goals')renderGoals();else if(ui.tab==='mental')renderMental();
   else if(ui.tab==='home'){ui.week=ymd(sunday(new Date()));renderHome()}else if(ui.tab==='rep')renderRep();else renderDay(ui.tab);
   navigation();updateShortcut();navCommit();if(fresh)enter();
 }
@@ -2249,7 +2405,7 @@ $('view').addEventListener('click',e=>{
   const pt=e.target.closest('[data-rkpt]');if(pt&&pt.dataset&&pt.dataset.rkpt){ui.rkPt=ui.rkPt===pt.dataset.rkpt?null:pt.dataset.rkpt;render();return}
   const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
   if(ds.signin){signIn();return}
-  if(ds.signout){if(Object.values(saveQ).some(q=>q.n)){setStatus('יש נוכחות שעוד נשמרת. חכו שתופיע ההודעה שהכול מסונכרן, ורק אז התנתקו.',true);return}if(pushFlag()===myEmail&&pushKey){Promise.race([pushOff(true),new Promise(r=>setTimeout(r,4000))]).finally(()=>auth&&auth.signOut());return}auth&&auth.signOut();return}
+  if(ds.signout){if(smLate()){setStatus('יש סיכום תחרות שעוד לא נשמר. פתחו אותו וחכו להודעה "נשמר", ורק אז התנתקו.',true);return}if(Object.values(saveQ).some(q=>q.n)){setStatus('יש נוכחות שעוד נשמרת. חכו שתופיע ההודעה שהכול מסונכרן, ורק אז התנתקו.',true);return}if(pushFlag()===myEmail&&pushKey){Promise.race([pushOff(true),new Promise(r=>setTimeout(r,4000))]).finally(()=>auth&&auth.signOut());return}auth&&auth.signOut();return}
   if(ds.remdone){remMark(ds.remdone==='rk'?'rk':'bk',true);render();return}
   if(ds.remgo){ui.tab='perm';ui.del=null;render();const bp=$('bkpanel');scrollTo({top:bp&&bp.getBoundingClientRect?Math.max(0,bp.getBoundingClientRect().top+(globalThis.scrollY||0)-12):0});return}
   if(ds.tohome){toToday();return}
@@ -2257,7 +2413,7 @@ $('view').addEventListener('click',e=>{
   if(ds.perm){ui.tab='perm';ui.del=null;render();scrollTo({top:0});return}
   if(ds.toggle){const c=cfg.list.find(x=>x.id===ds.toggle);if(!c)return;const st=new Set(c.slots||[]);st.has(ds.slot2)?st.delete(ds.slot2):st.add(ds.slot2);
     accessWrite(()=>db.doc('access/'+c.id).update({slots:SLOTS.map(x=>x.id).filter(x=>st.has(x))}),'','update',c.id);return}
-  if(ds.flag){const c=cfg.list.find(x=>x.id===ds.who);if(!c||!['meetings','plans','goals','events','mental','mentalLead'].includes(ds.flag))return;accessWrite(()=>db.doc('access/'+c.id).update({[ds.flag]:!c[ds.flag]}),'','update',c.id);return}
+  if(ds.flag){const c=cfg.list.find(x=>x.id===ds.who);if(!c||!['meetings','plans','goals','events','mental','mentalLead','sums'].includes(ds.flag))return;accessWrite(()=>db.doc('access/'+c.id).update({[ds.flag]:!c[ds.flag]}),'','update',c.id);return}
   if(ds.mtnew){if(!canMeet())return;ui.mtEdit='new';render();$('mt-date')?.focus();return}
   if(ds.mtcancel){ui.mtEdit=null;render();return}
   if(ds.mtdel){if(!canMeet())return;if(ui.mtDel!==ds.mtdel){ui.mtDel=ds.mtdel;render();return}ui.mtDel=null;db.doc('meetings/'+ds.mtdel).delete().then(()=>setStatus('✓ הפגישה נמחקה')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
@@ -2274,6 +2430,7 @@ $('view').addEventListener('click',e=>{
   if(ds.godel){if(!canGoals())return;if(ui.goDel!==ds.godel){ui.goDel=ds.godel;render();return}ui.goDel=null;db.doc('goals/'+ds.godel).delete().then(()=>setStatus('✓ התקופה נמחקה')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
   if(ds.gstat){if(!canGoals())return;const[gid,iid,st]=ds.gstat.split('|'),g=GOALS.find(x=>x.id===gid);if(!g||!GSTAT[st])return;
     editItems('goals/'+gid,'items',rows=>editOne(rows,iid,{status:st,statusOn:todayStr()})).catch(e=>setStatus('השמירה נכשלה ('+errText(e)+')',true));return}
+  if(Object.keys(ds).some(k=>k.startsWith('sm'))&&smClick(ds))return;
   if(ds.mdadd){if(!isMentalLead())return;ui.mdAdd={p:''};ui.mdEdit=null;render();return}
   if(ds.mdpick){if(!isMentalLead()||!ui.mdAdd)return;ui.mdAdd={p:ds.mdpick};render();$('md-text')?.focus();return}
   if(ds.mdaddcancel){ui.mdAdd=null;render();return}
@@ -2298,6 +2455,7 @@ $('view').addEventListener('click',e=>{
   if(ds.plcancel){ui.plEdit=null;render();return}
   if(ds.pldel){if(!canPlan())return;if(ui.plDel!==ds.pldel){ui.plDel=ds.pldel;render();return}ui.plDel=null;db.doc('plans/'+ds.pldel).delete().then(()=>setStatus('✓ התכנון נמחק')).catch(e=>setStatus('המחיקה נכשלה ('+errText(e)+')',true));return}
   if((ds.dpopen||ds.dpnav||ds.dpday)&&dpClick(ds))return;
+  if(ds.calold){ui.calOld=true;render();return}
   if(ds.calz){ui.calZ=['m','2m','y'].includes(ds.calz)?ds.calz:'m';render();return}
   if(ds.evgo){const c=document.querySelector('[data-evcard="'+CSS.escape(ds.evgo)+'"]');if(c&&c.scrollIntoView)c.scrollIntoView({behavior:'smooth',block:'center'});return}
   if(ds.calp!==undefined){ui.calP=ui.calP===ds.calp||!ds.calp?null:ds.calp;render();return}
@@ -2351,7 +2509,7 @@ else if(ds.rscheck){rsCheck()} else if(ds.rsgo){rsGo()} else if(ds.rscancel){rsC
   else if(ds.rm!==undefined){const s=sesByKey(ds.k),matches=s.ext.map((x,i)=>guestName(x.n)===guestName(ds.extName)?i:-1).filter(i=>i>=0);if(matches.length!==1){setStatus('האקסטרני השתנה. בדקו את הרשימה מחדש.',true);render();return}s.ext.splice(matches[0],1);save(s)}
 });
 /* manager only: the newest 200 lines of the access log */ async function loadAudit(){ if(!isMgr()||!db)return;const el=$('auditlist');if(el)el.textContent='טוען…'; const OP={create:'הוספה',update:'עדכון',delete:'מחיקה',view:'צפייה',export:'הורדת גיבוי',restore:'שחזור',signin:'כניסה'},COL={injuries:'פציעות',access:'הרשאות',all:'כל הנתונים',app:'אפליקציה',reminder:'תזכורת'}; const nm=e=>(cfg.list.find(x=>x.email===e)||{}).name||e; try{const q=await db.collection('audit').orderBy('at','desc').limit(200).get(); ui.auditHtml=q.empty?'<p class="why">אין עדיין רשומות.</p>':'<div class="auditl">'+q.docs.map(d=>{const x=d.data(),t=x.at&&x.at.toDate?x.at.toDate():null; return `<p class="why"><b>${t?esc(t.toLocaleString('he-IL',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})):'…'}</b> · ${esc(nm(x.by))} · ${esc(OP[x.op]||x.op)} · ${esc(COL[x.col]||x.col)}${x.op==='export'&&Number.isInteger(x.n)?' ('+x.n+')':''}</p>`}).join('')+'</div>'} catch(e){ui.auditHtml='<p class="why" role="alert">הטעינה נכשלה ('+esc(errText(e))+')</p>'} render()} // manager only: every collection the app uses, as one JSON file saved on this device
-/* backup file: AES-256-GCM, key from the password with PBKDF2-SHA256 (310,000 rounds); a wrong password or a changed file fails to open */ const BK_COLS=['sessions','access','config','injuries','events','meetings','plans','goals','rankings','mental','mentalNotes'],BK_ITER=310000; const b64e=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}; const b64d=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0)); async function bkKey(pass,salt,iter){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])} async function bkSeal(txt,pass){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await bkKey(pass,salt,BK_ITER); const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(txt))); return JSON.stringify({app:'wingate-attendance',format:'wgb1',cipher:'AES-256-GCM',kdf:'PBKDF2-SHA256',iter:BK_ITER,salt:b64e(salt),iv:b64e(iv),data:b64e(ct)})} async function bkOpen(txt,pass){let w;try{w=JSON.parse(txt)}catch(e){throw new Error('הקובץ פגום או שאינו קובץ גיבוי של האפליקציה')} if(w&&typeof w.format==='string'&&w.format!=='wgb1')throw new Error('גרסת קובץ שהאפליקציה לא מכירה ('+String(w.format).slice(0,10)+'). צריך גרסה חדשה יותר של האפליקציה.'); if(w&&w.format==='wgb1'){if(typeof w.salt!=='string'||typeof w.iv!=='string'||typeof w.data!=='string')throw new Error('קובץ לא תקין');if(!(w.iter>=100000&&w.iter<=5000000))throw new Error('קובץ לא תקין');const key=await bkKey(pass,b64d(w.salt),w.iter); let pt;try{pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(w.iv)},key,b64d(w.data))}catch(e){throw new Error('סיסמה שגויה או קובץ שהשתנה')} let data;try{data=JSON.parse(new TextDecoder().decode(pt))}catch(e){throw new Error('קובץ לא תקין')}return {data,sealed:true}} if(w&&w.app==='wingate-attendance'&&w.collections)return {data:w,sealed:false}; throw new Error('זה לא קובץ גיבוי של האפליקציה')} /* checked before anything is written: only known collections, safe ids, plain records, sane sizes */ function bkValid(d){const err=[],ok=x=>x&&typeof x==='object'&&!Array.isArray(x); if(!ok(d)||d.app!=='wingate-attendance'||!ok(d.collections))return ['המבנה של הקובץ לא תקין']; let n=0;for(const [c,docs] of Object.entries(d.collections)){ if(!BK_COLS.includes(c)){err.push('אוסף לא מוכר: '+String(c).slice(0,20));continue} if(!ok(docs)){err.push(c+': מבנה לא תקין');continue} for(const [id,v] of Object.entries(docs)){n++; if(typeof id!=='string'||!id||id.length>200||id.includes('/')||id==='.'||id==='..'||/^__.*__$/.test(id)){err.push(c+': מזהה רשומה לא תקין');continue} if(!ok(v)){err.push(c+': רשומה לא תקינה');continue} if(c==='config'&&id!=='roster')err.push('config: רשומה לא מוכרת'); if(c==='access'&&(id!==id.toLowerCase()||!/^[^@/ ]+@[^@/ ]+[.][^@/ ]+$/.test(id)))err.push('access: מזהה שאינו מייל'); if(c==='sessions'&&'slot' in v&&(typeof v.slot!=='string'||v.slot!==id.split('_')[2]))err.push('sessions: קבוצה לא תואמת'); if(JSON.stringify(v).length>200000)err.push(c+': רשומה גדולה מדי')}} if(n>20000)err.push('יותר מדי רשומות בקובץ'); return [...new Set(err)]} function rsClear(){rsData=null;ui.rsHtml='';const f=$('rs-file'),pw=$('rs-pass'),m=$('rsmsg');if(f)f.value='';if(pw)pw.value='';if(m)m.innerHTML=''} async function doBackup(){
+/* backup file: AES-256-GCM, key from the password with PBKDF2-SHA256 (310,000 rounds); a wrong password or a changed file fails to open */ const BK_COLS=['sessions','access','config','injuries','events','meetings','plans','goals','rankings','mental','mentalNotes','summaries'],BK_ITER=310000; const b64e=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}; const b64d=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0)); async function bkKey(pass,salt,iter){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])} async function bkSeal(txt,pass){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await bkKey(pass,salt,BK_ITER); const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(txt))); return JSON.stringify({app:'wingate-attendance',format:'wgb1',cipher:'AES-256-GCM',kdf:'PBKDF2-SHA256',iter:BK_ITER,salt:b64e(salt),iv:b64e(iv),data:b64e(ct)})} async function bkOpen(txt,pass){let w;try{w=JSON.parse(txt)}catch(e){throw new Error('הקובץ פגום או שאינו קובץ גיבוי של האפליקציה')} if(w&&typeof w.format==='string'&&w.format!=='wgb1')throw new Error('גרסת קובץ שהאפליקציה לא מכירה ('+String(w.format).slice(0,10)+'). צריך גרסה חדשה יותר של האפליקציה.'); if(w&&w.format==='wgb1'){if(typeof w.salt!=='string'||typeof w.iv!=='string'||typeof w.data!=='string')throw new Error('קובץ לא תקין');if(!(w.iter>=100000&&w.iter<=5000000))throw new Error('קובץ לא תקין');const key=await bkKey(pass,b64d(w.salt),w.iter); let pt;try{pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(w.iv)},key,b64d(w.data))}catch(e){throw new Error('סיסמה שגויה או קובץ שהשתנה')} let data;try{data=JSON.parse(new TextDecoder().decode(pt))}catch(e){throw new Error('קובץ לא תקין')}return {data,sealed:true}} if(w&&w.app==='wingate-attendance'&&w.collections)return {data:w,sealed:false}; throw new Error('זה לא קובץ גיבוי של האפליקציה')} /* checked before anything is written: only known collections, safe ids, plain records, sane sizes */ function bkValid(d){const err=[],ok=x=>x&&typeof x==='object'&&!Array.isArray(x); if(!ok(d)||d.app!=='wingate-attendance'||!ok(d.collections))return ['המבנה של הקובץ לא תקין']; let n=0;for(const [c,docs] of Object.entries(d.collections)){ if(!BK_COLS.includes(c)){err.push('אוסף לא מוכר: '+String(c).slice(0,20));continue} if(!ok(docs)){err.push(c+': מבנה לא תקין');continue} for(const [id,v] of Object.entries(docs)){n++; if(typeof id!=='string'||!id||id.length>200||id.includes('/')||id==='.'||id==='..'||/^__.*__$/.test(id)){err.push(c+': מזהה רשומה לא תקין');continue} if(!ok(v)){err.push(c+': רשומה לא תקינה');continue} if(c==='config'&&id!=='roster')err.push('config: רשומה לא מוכרת'); if(c==='access'&&(id!==id.toLowerCase()||!/^[^@/ ]+@[^@/ ]+[.][^@/ ]+$/.test(id)))err.push('access: מזהה שאינו מייל'); if(c==='sessions'&&'slot' in v&&(typeof v.slot!=='string'||v.slot!==id.split('_')[2]))err.push('sessions: קבוצה לא תואמת'); if(JSON.stringify(v).length>200000)err.push(c+': רשומה גדולה מדי')}} if(n>20000)err.push('יותר מדי רשומות בקובץ'); return [...new Set(err)]} function rsClear(){rsData=null;ui.rsHtml='';const f=$('rs-file'),pw=$('rs-pass'),m=$('rsmsg');if(f)f.value='';if(pw)pw.value='';if(m)m.innerHTML=''} async function doBackup(){
 if(!isMgr()||!db)return;const p1=$('bk-p1')?.value||'',p2=$('bk-p2')?.value||''; if(p1.length<10){bkShow('צריך סיסמה של 10 תווים לפחות.');return} if(p1!==p2){bkShow('שתי הסיסמאות לא זהות.');return} bkShow('אוסף ומצפין…');
   try{const out={app:'wingate-attendance',exportedAt:new Date().toISOString(),by:myEmail,collections:{}};
     for(const c of BK_COLS){
@@ -2445,7 +2603,8 @@ $('view').addEventListener('submit',async e=>{
     if(!/^\d{4}-\d{2}-\d{2}$/.test(from)){$('everr').textContent='צריך תאריך התחלה.';return}
     if(until<from){$('everr').textContent='תאריך הסיום לפני ההתחלה.';return}
     if(!players.length){$('everr').textContent='צריך לסמן לפחות שחקן/ית אחד/ת.';return}
-    const data={title,kind,where,loc,from,until,players,notes,goals,ts:Date.now()};
+    const coaches=[...new Set([...[...f.querySelectorAll('input[name=evc]:checked')].map(i=>i.value),$('ev-coach').value.trim().replace(/\s+/g,' ').slice(0,40)].filter(Boolean))].slice(0,10);
+    const data={title,kind,where,loc,from,until,players,coaches,notes,goals,ts:Date.now()};
     pending=false;document.activeElement?.blur();
     try{if(ui.evEdit&&ui.evEdit!=='new')await db.doc('events/'+ui.evEdit).set(data);else await db.collection('events').add(data);
       ui.evEdit=null;setStatus('✓ האירוע נשמר');render()}catch(err){$('everr').textContent='השמירה נכשלה ('+errText(err)+')'}

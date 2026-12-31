@@ -78,9 +78,9 @@ service cloud.firestore {
         && txt('now',1000) && txt('target',1000) && txt('gaps',1000) && lst('items',200) && num('ts');
     }
     function eventOk() {
-      return shape(['title','kind','where','loc','from','until','players','notes','goals','ts'])
+      return shape(['title','kind','where','loc','from','until','players','coaches','notes','goals','ts'])
         && txt('title',100) && txt('kind',40) && txt('where',40) && txt('loc',100)
-        && txt('from',10) && txt('until',10) && lst('players',200) && txt('notes',1000) && txt('goals',1000) && num('ts');
+        && txt('from',10) && txt('until',10) && lst('players',200) && lst('coaches',10) && txt('notes',1000) && txt('goals',1000) && num('ts');
     }
 
     // Coach allowed on this group (slot)
@@ -121,10 +121,10 @@ service cloud.firestore {
       allow create, update: if isAdmin()
         && (email != myEmail() || request.resource.data.get('admin', false) == true)
         && email == email.lower() && email.matches('^[^@/ ]+@[^@/ ]+[.][^@/ ]+$')
-        && shape(['name','slots','admin','injuries','events','meetings','plans','goals','mental','mentalLead'])
+        && shape(['name','slots','admin','injuries','events','meetings','plans','goals','mental','mentalLead','sums'])
         && txt('name',80) && lst('slots',20) && boo('admin') && boo('injuries')
         && boo('events') && boo('meetings') && boo('plans') && boo('goals')
-        && boo('mental') && boo('mentalLead');
+        && boo('mental') && boo('mentalLead') && boo('sums');
     }
 
     // Access log: anyone with access adds a line about their own action, stamped with the server time.
@@ -161,6 +161,25 @@ service cloud.firestore {
       allow read: if isAdmin() || listed();
       allow delete: if isAdmin() || hasFlag('events');
       allow create, update: if isAdmin() || (hasFlag('events') && eventOk());
+    }
+    // Competition summaries, one record per player: id = event id ~ player. Written by managers and by the coach
+    // whose name is on that event; read also by people with the sums permission.
+    function flewTo(ev) {
+      return listed() && myAccess().get('name', '') != ''
+        && myAccess().name in get(/databases/$(database)/documents/events/$(ev)).data.get('coaches', []);
+    }
+    function summaryOk(id) {
+      return request.resource.data.keys().hasOnly(['ev','title','from','until','player','mental','tech','next','tact','care','by','ts'])
+        && request.resource.data.ev == id.split('~')[0]
+        && request.resource.data.by == myAccess().name
+        && txt('title',100) && txt('from',10) && txt('until',10) && txt('player',80)
+        && lst('mental',25) && lst('tech',25) && lst('next',25) && lst('tact',25) && lst('care',25) && num('ts');
+    }
+    match /summaries/{id} {
+      allow get: if isAdmin() || hasFlag('sums') || flewTo(id.split('~')[0]);
+      allow list: if isAdmin() || hasFlag('sums');
+      allow create, update: if isAdmin() || (flewTo(id.split('~')[0]) && summaryOk(id));
+      allow delete: if isAdmin();
     }
     // Support meeting: people with access add, edit and delete meetings and tasks
     match /meetings/{id} {
