@@ -1772,9 +1772,9 @@ function renderMeet(){
 /* ---------- fortnightly plan: what each player works on in the next two weeks, with history to compare ---------- */
 // work points: one per line; a line starting with * is a highlighted point
 const plLines=s=>String(s||'').split('\n').map(x=>x.trim()).filter(Boolean);
-/* personal WhatsApp message: only this child's points and the meeting date. The general notes and the other children never go in. */
+/* personal WhatsApp message: only this child's first name and points. The general notes and the other children never go in. */
 const waDone=new Set(),waKey=(x,p)=>x.id+'|'+(x.ts||'')+'|'+p;
-const planMsg=(x,p)=>`היי ${p} 👋\nנקודות העבודה שלך מהמפגש הדו שבועי (${fmtD(x.date)}):\n\n${plLines(x.items[p]).map(l=>{const b=l[0]==='*',v=l.replace(/^\*\s*/,'');return b?(v?`*${v.replace(/\*/g,'').trim()}*`:''):'• '+l}).filter(Boolean).join('\n')}\n\nבהצלחה! 🏓`;
+const planMsg=(x,p)=>`היי ${String(p).trim().split(/\s+/)[0]} 👋\nאלה נקודות העבודה שלך לשבועיים הקרובים:\n\n${plLines(x.items[p]).map(l=>{const b=l[0]==='*',v=l.replace(/^\*\s*/,'');return b?(v?`*${v.replace(/\*/g,'').trim()}*`:''):'• '+l}).filter(Boolean).join('\n')}\n\nבהצלחה! 🏓`;
 const waLab=(d,ph)=>d?ic('check')+(ph?'נפתח · שוב':'שותף · שוב'):ic('send')+(ph?'שליחה בוואטסאפ':'שיתוף בוואטסאפ');
 // international digits only (972501234567), or '' when it is not a phone number
 function phNorm(v){let d=String(v||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);else if(/^0\d{8,9}$/.test(d))d='972'+d.slice(1);if(d.startsWith('9720'))d='972'+d.slice(4);return (d.startsWith('972')?/^972\d{8,9}$/:/^[1-9]\d{8,14}$/).test(d)?d:''}
