@@ -219,6 +219,7 @@ body.coach-home #status.sync{display:none}
 .tdRow{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 14px;border:0;border-radius:14px;background:var(--card);text-align:start;color:inherit;font:inherit}
 .tdRow span{flex:1;display:flex;flex-direction:column}.tdRow small{color:var(--mute);font-size:14px}.tdRow.na{opacity:.7}.tdRow.ok .dot{--c:var(--ok)}
 .tdNone{color:var(--mute);font-size:16px;margin:4px 2px}
+.pushAsk{display:flex;flex-direction:column;gap:8px;margin:0 0 18px;padding:14px 16px;border-radius:16px;background:var(--card);border:1px solid var(--line)}.pushAsk span{line-height:1.5}.pushOn{display:flex;align-items:center;gap:8px;margin:0 0 14px;padding:4px 12px;color:var(--ok);font-weight:600}.pushOn svg{width:20px;height:20px}.pushOn span{flex:1}.pushOn .linkbtn{width:auto;margin:0;min-height:44px}.pcn small.pOn{color:var(--ok)}
 .notToday{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 14px;padding:12px 14px;border-radius:14px;background:var(--warnbg,#fdf0dc);color:var(--warn,#8a5a00)}.notToday span{flex:1 1 200px}.notToday button{min-height:44px;padding:0 16px;border:0;border-radius:12px;background:var(--warn,#8a5a00);color:#fff;font:inherit;font-weight:700}
 .pendLine{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:10px 14px;margin:0 0 18px;border:0;border-radius:14px;background:var(--warnbg,#fdf0dc);color:var(--warn,#8a5a00);font:inherit;font-weight:700;text-align:start}.pendLine span{flex:1}#status.bad{background:var(--nobg);color:var(--no)}
 .dateline{margin:2px 2px 14px;color:var(--mute);font-size:15px;font-weight:500}
@@ -1106,7 +1107,7 @@ let subKey='';
 function resubscribe(){
   const key=!me?'':me.admin===true?'admin':'coach:'+[...(me.slots||[])].sort().join(',')+(me.injuries===true?'|inj':'')+(me.meetings===true?'|meet':'')+(me.plans===true?'|plan':'')+(me.goals===true?'|goal':'')+(me.mental===true?'|mind':'')+(me.mentalLead===true?'|mlead':'');
   if(key===subKey)return;subKey=key;resetSessionSync();
-  ['sessions','roster','access','injuries','events','meetings','plans','goals','rankings','mental','mentalNotes'].forEach(stop);RANKS=[];MENTAL=[];mentalReady=false;MNOTES=[];rkReady=false;GOALS=[];goalReady=false;EVENTS=[];evReady=false;MEET=[];meetReady=false;PLANS=[];planReady=false;sessions={};cfg={list:[]};cfgReady=false;rosterReady=false;setRoster(null);INJ=[];injReady=false;
+  ['sessions','roster','access','injuries','events','meetings','plans','goals','rankings','mental','mentalNotes','push'].forEach(stop);PUSH=[];RANKS=[];MENTAL=[];mentalReady=false;MNOTES=[];rkReady=false;GOALS=[];goalReady=false;EVENTS=[];evReady=false;MEET=[];meetReady=false;PLANS=[];planReady=false;sessions={};cfg={list:[]};cfgReady=false;rosterReady=false;setRoster(null);INJ=[];injReady=false;
   if(!me)return;
   subscribeRoster();
   if(canInj())subscribeInj();
@@ -1115,7 +1116,7 @@ function resubscribe(){
   if(canGoals())subscribeList('goals',x=>{GOALS=x;goalReady=true});
   if(canMental()){subscribeList('mental',x=>{MENTAL=x;mentalReady=true});subscribeList('mentalNotes',x=>{MNOTES=x})}
   subscribeEvents();subscribeList('rankings',x=>{RANKS=x;rkReady=true});
-  if(me.admin===true){subscribe(db.collection('sessions'));subscribeCfg()}
+  if(me.admin===true){subscribe(db.collection('sessions'));subscribeCfg();if(pushKey)subscribeList('push',x=>{PUSH=x})}
   else if((me.slots||[]).length)subscribe(db.collection('sessions').where('slot','in',[...me.slots].slice(0,30)));
   else setStatus('עוד לא שויכו לך קבוצות. פנו לזיו.',true);
 }
@@ -1362,7 +1363,7 @@ function coachToday(){
   const today=all.length?ordered.map(row).join(''):`<p class="tdNone">אין אימונים היום.</p><button class="tdRow" data-wkview="1"><i class="dot">${ic('cal')}</i><span><b>לוח השבוע</b><small>כל האימונים של השבוע</small></span>${ic('fwd','chev')}</button>`;
   const old=forYou().un.filter(u=>u.date<todayStr()).length;
   const pend=old?`<button class="pendLine" data-pendsheet="1">${ic('alert')}<span>${old===1?'אימון אחד מימים קודמים לא דווח':old+' אימונים מימים קודמים לא דווחו'}</span>${ic('fwd','chev')}</button>`:'';
-  return greet+`<div class="tdList">${today}</div>`+pend;
+  return greet+`<div class="tdList">${today}</div>`+pend+pushBox();
 }
 function renderDay(d){
   const slot=ui.sel&&SCHED[d].find(s=>vis(s.id)&&sid(ui.week,d,s.id)===ui.sel);
@@ -2082,7 +2083,7 @@ auditOnce('view','injuries');   const act=injActive(),ids=new Set(act.map(i=>i.i
 /* ---------- permissions screen: writes to the access collection (one document per coach, by email) ---------- */
 function renderPerm(){
   if(!isMgr()){ui.tab='home';return renderHome()}
-  const card=c=>{const self=c.email===myEmail;return `<div class="panel pc"><div class="pch"><i class="dot" style="--c:var(--cb)">${ic('user')}</i><span class="pcn"><b>${esc(c.name)}</b><small>${esc(c.email)}</small></span>
+  const card=c=>{const self=c.email===myEmail;return `<div class="panel pc"><div class="pch"><i class="dot" style="--c:var(--cb)">${ic('user')}</i><span class="pcn"><b>${esc(c.name)}</b><small>${esc(c.email)}</small>${pushKey?`<small class="${PUSH.some(p=>p.id===c.email&&p.tokens?.length)?'pOn':'pOff'}">${PUSH.some(p=>p.id===c.email&&p.tokens?.length)?'✓ התראות פעילות':'התראות עוד לא הופעלו'}</small>`:''}</span>
       ${self?'<span class="why">זה את/ה</span>':`<button class="tbtn red" data-del="${esc(c.id)}">${ui.del===c.id?'למחוק?':'מחיקה'}</button>`}</div>
     <button class="gchip mgr" data-mgr="${esc(c.id)}" aria-pressed="${!!c.admin}" ${self?'disabled title="אי אפשר להוריד לעצמך הרשאת מנהל"':''}>${ic('users')}מנהל/ת · רואה הכול</button>
     ${c.admin?'':`<button class="gchip mgr" style="--c:var(--red)" data-injacc="${esc(c.id)}" aria-pressed="${!!c.injuries}">${ic('inj')}גישה לפציעות</button>`}
@@ -2096,6 +2097,7 @@ function renderPerm(){
     ${c.admin?'':`<div class="chips2">${SLOTS.filter(x=>catOf(x.id)!=='f').map(x=>`<button class="gchip" data-cat="${catOf(x.id)}" data-toggle="${esc(c.id)}" data-slot2="${x.id}" aria-pressed="${(c.slots||[]).includes(x.id)}">${ic(catOf(x.id))}${x.n}</button>`).join('')}</div>`}
     ${c.admin?'':`<p class="why">אימוני כושר:</p><div class="chips2">${SLOTS.filter(x=>catOf(x.id)==='f').map(x=>`<button class="gchip" data-cat="f" data-toggle="${esc(c.id)}" data-slot2="${x.id}" aria-pressed="${(c.slots||[]).includes(x.id)}">${ic('f')}${x.n}</button>`).join('')}</div>`}</div>`};
   $('view').innerHTML=`<p class="dateline">כל מאמן נכנס עם חשבון ה-Google שלו ורואה רק את הקבוצות שמסומנות לו. מי שמסומן כמנהל רואה הכול ויכול לשנות הרשאות.</p>
+  ${pushBox()}
   ${!cfgReady?'<p class="why">טוען…</p>':cfg.list.map(card).join('')}
   <form class="panel addc" id="addc"><h3>הוספת מאמן</h3><input id="cn" placeholder="שם המאמן" autocomplete="off" maxlength="30" aria-label="שם המאמן"><input id="ce" type="email" dir="ltr" placeholder="מייל של המאמן (חשבון Google)" autocomplete="off" maxlength="80" aria-label="מייל של המאמן"><button class="pill green" type="submit">${ic('plus')}הוספה</button><p class="why" id="adderr" role="alert"></p></form>
   <form class="panel roster" id="rosterf"><h3>רשימת השחקנים</h3><p class="why">שם אחד בכל שורה. שינוי שם של שחקן קיים מנתק אותו מההיסטוריה שלו.</p>
@@ -2111,9 +2113,77 @@ function renderPerm(){
 }
 
 
+/* ---------- attendance reminders ----------
+   A free scheduled job on GitHub sends them; this part only registers the phone. push/{email} holds up to 3 devices.
+   The key below is the public half of the Web Push pair; without it the whole feature stays hidden. */
+const pushKey='BC1xLuDguPJ5uG-IkncrG7kLUTxHVAUb--K11kwAwOkt0o1rgZM3GuK6y0HDpPzDVI0PU7qkifaiitY8bDeMBl0';
+let PUSH=[],pushMsg='',pushBusy=false,pushSes=(new URLSearchParams(location.search).get('ses')||'').slice(0,30);
+if(new URLSearchParams(location.search).has('ses'))try{navHistory.replaceState(navHistory.state,'',location.pathname)}catch(e){}
+const pushFlag=v=>{try{if(v===undefined)return localStorage.getItem('wgPush')||'';v?localStorage.setItem('wgPush',v):localStorage.removeItem('wgPush')}catch(e){return ''}};
+function pushState(){
+  if(!pushKey)return 'off';
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(!('Notification'in window)||!navigator.serviceWorker||!('PushManager'in window))return ios?'install':'none';
+  if(Notification.permission==='denied')return 'denied';
+  return Notification.permission==='granted'&&pushFlag()===myEmail?'on':'ask';
+}
+function pushBox(){
+  const st=pushState();if(st==='off')return '';
+  const msg=pushMsg?`<p class="why" role="status">${esc(pushMsg)}</p>`:'';
+  if(st==='on')return `<div class="pushOn">${ic('check')}<span>ההתראות פעילות בטלפון הזה</span><button type="button" class="linkbtn" data-push="off"${pushBusy?' disabled':''}>כיבוי</button></div>${msg}`;
+  const txt={ask:'תזכורת לטלפון כשנוכחות לא סומנה או לא אושרה.',install:'באייפון צריך קודם להוסיף את האפליקציה למסך הבית: שיתוף ← "הוספה למסך הבית", ואז לפתוח אותה מהאייקון. נדרש iOS 16.4 ומעלה.',denied:'ההתראות חסומות. פותחים את הגדרות הטלפון ← התראות ← האפליקציה, ומאשרים.',none:'הדפדפן הזה לא תומך בהתראות. נסו לפתוח ב-Chrome.'}[st];
+  return `<section class="pushAsk"><b>התראות על אימונים שלא דווחו</b><span>${txt}</span>${st==='ask'?`<button type="button" class="pill blue" data-push="on"${pushBusy?' disabled':''}>${pushBusy?'רגע…':'הפעלת התראות'}</button>`:''}</section>${msg}`;
+}
+async function pushToken(){
+  await updateModule('messaging');
+  const reg=await navigator.serviceWorker.register('./coach-sw.js');await navigator.serviceWorker.ready;
+  return {token:await firebase.messaging().getToken({vapidKey:pushKey,serviceWorkerRegistration:reg}),reg};
+}
+// keep the newest three devices; a phone that got a new token replaces its own old one
+async function pushSave(token,old){
+  const who=myEmail,ref=db.doc('push/'+who);
+  await db.runTransaction(async tx=>{const s=await tx.get(ref),l=(s.exists&&Array.isArray(s.data().tokens)?s.data().tokens:[]).filter(t=>t!==token&&t!==old);
+    const tokens=(token?[token,...l]:l).slice(0,3);if(tokens.length)tx.set(ref,{tokens,ts:Date.now()});else if(s.exists)tx.delete(ref)});
+}
+const pushOld=v=>{try{if(v===undefined)return localStorage.getItem('wgPushT')||'';v?localStorage.setItem('wgPushT',v):localStorage.removeItem('wgPushT')}catch(e){return ''}};
+async function pushOn(){
+  if(pushBusy||!pushKey)return;const who=myEmail,epoch=syncEpoch;
+  // the permission question must come straight from the tap, before anything else is loaded
+  const ask=Notification.requestPermission();pushBusy=true;pushMsg='';safeRender();
+  try{
+    if(await ask!=='granted'){pushMsg='ההתראות לא אושרו. אפשר לנסות שוב.';return}
+    const {token,reg}=await pushToken();if(!token||epoch!==syncEpoch||who!==myEmail)throw Error('changed');
+    await pushSave(token,pushOld());pushOld(token);pushFlag(who);
+    pushMsg='';reg.showNotification('ההתראות פעילות ✓',{body:'מכאן תגיע תזכורת כשנוכחות לא דווחה.',lang:'he',dir:'rtl',tag:'on',icon:'./icon-192.png'}).catch(()=>{});
+  }catch(e){pushMsg='ההפעלה לא הצליחה. בדקו חיבור לאינטרנט ונסו שוב.'}
+  finally{pushBusy=false;safeRender()}
+}
+async function pushOff(quiet){
+  if(pushBusy)return;pushBusy=true;const t=pushOld();
+  try{await pushSave('',t);pushFlag('');pushOld('');if(!quiet)pushMsg='ההתראות כובו בטלפון הזה.';
+    updateModule('messaging').then(()=>navigator.serviceWorker.getRegistration()).then(r=>r?.pushManager?.getSubscription()).then(s=>s?.unsubscribe()).catch(()=>{})}
+  catch(e){if(!quiet)pushMsg='הכיבוי לא הצליח. נסו שוב.'}
+  finally{pushBusy=false;if(!quiet)safeRender()}
+}
+// phones replace their token now and then: check once per sign-in
+let pushFor='';
+async function pushRefresh(){
+  if(pushFor===myEmail||pushState()!=='on')return;pushFor=myEmail;const epoch=syncEpoch,who=myEmail;
+  try{const {token}=await pushToken();if(token&&epoch===syncEpoch&&who===myEmail){await pushSave(token,pushOld());pushOld(token)}}catch(e){pushFor=''}
+}
+function pushOpen(){ // a tapped reminder opens its session
+  const k=pushSes;if(!k||gated())return;pushSes='';
+  const m=k.match(/^(\d{4}-\d{2}-\d{2})_([0-5])_([a-z]{2})$/);if(!m||!navValidWeek(m[1])||!SCHED[+m[2]].some(x=>x.id===m[3])||!vis(m[3]))return;
+  hiddenAt=0;dayOn=todayStr();Object.assign(ui,{week:m[1],tab:+m[2],sel:k,navAtt:false,fromPend:false});open={};
+}
+navigator.serviceWorker?.addEventListener?.('message',e=>{
+  if(e.data?.kind!=='attendance'||typeof e.data.sid!=='string'||navReady&&navDirty())return;
+  pushSes=e.data.sid.slice(0,30);closeSheet('navigate');render();scrollTo({top:0});
+});
+
 let lastScreen='';
 function render(){
-  navPrepare();
+  navPrepare();pushOpen();
   if(gated()){ui.tab='gate';ui.sel=null;closeSheet()}
   else if(ui.tab==='gate')ui.tab='home';
   // coaches skip the dashboard, reports and permissions: they land straight on today's sessions in the weekly board
@@ -2179,10 +2249,11 @@ $('view').addEventListener('click',e=>{
   const pt=e.target.closest('[data-rkpt]');if(pt&&pt.dataset&&pt.dataset.rkpt){ui.rkPt=ui.rkPt===pt.dataset.rkpt?null:pt.dataset.rkpt;render();return}
   const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
   if(ds.signin){signIn();return}
-  if(ds.signout){if(Object.values(saveQ).some(q=>q.n)){setStatus('יש נוכחות שעוד נשמרת. חכו שתופיע ההודעה שהכול מסונכרן, ורק אז התנתקו.',true);return}auth&&auth.signOut();return}
+  if(ds.signout){if(Object.values(saveQ).some(q=>q.n)){setStatus('יש נוכחות שעוד נשמרת. חכו שתופיע ההודעה שהכול מסונכרן, ורק אז התנתקו.',true);return}if(pushFlag()===myEmail&&pushKey){Promise.race([pushOff(true),new Promise(r=>setTimeout(r,4000))]).finally(()=>auth&&auth.signOut());return}auth&&auth.signOut();return}
   if(ds.remdone){remMark(ds.remdone==='rk'?'rk':'bk',true);render();return}
   if(ds.remgo){ui.tab='perm';ui.del=null;render();const bp=$('bkpanel');scrollTo({top:bp&&bp.getBoundingClientRect?Math.max(0,bp.getBoundingClientRect().top+(globalThis.scrollY||0)-12):0});return}
   if(ds.tohome){toToday();return}
+  if(ds.push){void (ds.push==='on'?pushOn():pushOff());return}
   if(ds.perm){ui.tab='perm';ui.del=null;render();scrollTo({top:0});return}
   if(ds.toggle){const c=cfg.list.find(x=>x.id===ds.toggle);if(!c)return;const st=new Set(c.slots||[]);st.has(ds.slot2)?st.delete(ds.slot2):st.add(ds.slot2);
     accessWrite(()=>db.doc('access/'+c.id).update({slots:SLOTS.map(x=>x.id).filter(x=>st.has(x))}),'','update',c.id);return}
@@ -2521,7 +2592,7 @@ function boot(){
       const was=me&&me.admin;
       me=s.exists?{...s.data(),email:myEmail}:null;
       if(me&&typeof me.name!=='string')me.name='';
-      accessState=me?'ok':'none';applyRole();resubscribe();if(me){auditLoad();auditFlush();auditOnce('signin','app')}
+      accessState=me?'ok':'none';applyRole();resubscribe();if(me){auditLoad();auditFlush();auditOnce('signin','app');void pushRefresh()}
       if(was&&!(me&&me.admin)&&ui.tab==='perm')ui.tab='home';
       render();
     },err=>{accessState='none';render()});

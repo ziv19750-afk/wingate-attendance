@@ -1,0 +1,36 @@
+name: Attendance reminders
+# Free scheduler: it can start late or skip a run, so the script accepts a wide time window.
+# No keys are stored here. The log shows counts only: this repository is public.
+on:
+  schedule:
+    - cron: '7,22,37,52 4-20 * * 0-5'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: test sends one notification to the managers
+        type: choice
+        options: [reminders, test]
+        default: test
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: attendance-reminders
+jobs:
+  remind:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # only session ids already handled, for example 2026-12-27_4_fb:1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .reminders
+          key: reminders-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: reminders-
+      - run: node scripts/remind.mjs
+        env:
+          MODE: ${{ inputs.mode }}
