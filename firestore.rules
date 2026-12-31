@@ -191,6 +191,15 @@ service cloud.firestore {
       allow read, delete: if isAdmin() || hasFlag('plans');
       allow create, update: if isAdmin() || (hasFlag('plans') && planOk());
     }
+    // Players' WhatsApp numbers: digits only. Managers write; coaches with access to the plan only read.
+    match /contacts/{player} {
+      allow read: if isAdmin() || hasFlag('plans');
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['phone','ts']) && request.resource.data.keys().hasAll(['phone','ts'])
+        && request.resource.data.phone is string && request.resource.data.phone.matches('^[1-9][0-9]{8,14}$')
+        && num('ts');
+    }
     // Mental training: the mental coach (mentalLead) writes work points per player; coaches given
     // mental access read them and write notes back. Notes are signed with the writer's email and name.
     function mentalReader() {
