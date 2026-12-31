@@ -5,3 +5,6 @@ wingate-data*.json
 
 # Generated, allowlisted Firebase Hosting staging directory
 /hosting-public/
+
+# state of the reminder job
+/.reminders/

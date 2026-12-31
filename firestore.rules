@@ -217,6 +217,20 @@ service cloud.firestore {
       allow create, update: if isAdmin() || (hasFlag('goals') && goalOk());
     }
 
+    // Phones that asked for reminders. Each person writes only their own; a manager sees who turned them on.
+    match /push/{email} {
+      function mine() { return listed() && email == myEmail(); }
+      allow read: if isAdmin() || mine();
+      allow delete: if isAdmin() || mine();
+      allow create, update: if mine()
+        && request.resource.data.keys().hasOnly(['tokens','ts'])
+        && request.resource.data.keys().hasAll(['tokens','ts'])
+        && request.resource.data.tokens is list
+        && request.resource.data.tokens.size() >= 1 && request.resource.data.tokens.size() <= 3
+        && request.resource.data.tokens.join('').size() <= 6000
+        && num('ts');
+    }
+
     // Monthly rankings: everyone with access reads them; only managers write them
     match /rankings/{month} {
       allow read: if isAdmin() || listed();
