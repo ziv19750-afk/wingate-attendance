@@ -1398,9 +1398,9 @@ function forYou(){const t=todayStr(),from=ymd(addDays(new Date(),-7)),f0=firstWe
   SCHED.forEach((sl,d)=>{const date=ymd(addDays(parse(w),d));if(date>=todayStr())return;sl.forEach(x=>{if(vis(x.id)&&['draft','none'].includes(apprState(getW(w,d,x))))un.push({d,x})})});
   return{al:alerts(),un};
 }
-/* manager reminders on the home screen: the weekly backup from Friday and the monthly ranking from the 1st. A reminder stays until it is done: a backup downloaded here, the month's ranking saved, or "עשיתי". Done marks go to the access log, so the phone and the computer agree. */
+/* manager reminders on the home screen: the weekly backup from Friday and the monthly ranking from the 5th (the monthly ranking run is on the 5th). A reminder stays until it is done: a backup downloaded here, the month's ranking saved, or "עשיתי". Done marks go to the access log, so the phone and the computer agree. */
 var rkReady=false;let remDone={bk:'',rk:''},remFor='',remBusy=false;
-function remKeys(){const n=new Date(),f=new Date(n.getFullYear(),n.getMonth(),n.getDate());f.setDate(f.getDate()-((f.getDay()+2)%7));return{bk:ymd(f),bkFrom:f,rk:ymd(n).slice(0,7),rkFrom:new Date(n.getFullYear(),n.getMonth(),1)}}
+function remKeys(){const n=new Date(),f=new Date(n.getFullYear(),n.getMonth(),n.getDate());f.setDate(f.getDate()-((f.getDay()+2)%7));return{bk:ymd(f),bkFrom:f,rk:ymd(n).slice(0,7),rkFrom:new Date(n.getFullYear(),n.getMonth(),5)}}
 function remLs(t){try{return localStorage.getItem('wgRem:'+t)||''}catch(e){return ''}}
 function remMark(t,manual){const k=remKeys(),v=t==='bk'?k.bk:k.rk;remDone[t]=v;try{localStorage.setItem('wgRem:'+t,v)}catch(e){}if(manual)audit('update','reminder',(t==='bk'?'backup:':'rank:')+v)}
 async function remLoad(){const k=remKeys(),key=k.bk+'|'+k.rk;if(!isMgr()||!db||remBusy||remFor===key)return;remBusy=true;
@@ -1411,7 +1411,7 @@ async function remLoad(){const k=remKeys(),key=k.bk+'|'+k.rk;if(!isMgr()||!db||r
 function remHtml(){if(!isMgr())return '';const k=remKeys();if(remFor!==k.bk+'|'+k.rk){remLoad();return ''}
   const out=[];
   if(remDone.bk!==k.bk&&remLs('bk')!==k.bk)out.push(`<section class="rem" role="status" data-rem="bk"><h3>גיבוי שבועי</h3><p>הגיע יום שישי: מורידים קובץ גיבוי מוצפן ושומרים אותו בדרייב, בתיקייה "גיבוי אפליקציית נוכחות Wingate" ← "נתונים מוצפנים".</p><div class="remb"><button class="rgo" type="button" data-remgo="bk">לגיבוי</button><button class="rok" type="button" data-remdone="bk">${ic('check')}עשיתי</button></div></section>`);
-  if(rkReady&&!RANKS.some(r=>r.id===k.rk)&&remDone.rk!==k.rk&&remLs('rk')!==k.rk){const mn=k.rkFrom.toLocaleDateString('he-IL',{month:'long'});out.push(`<section class="rem" role="status" data-rem="rk"><h3>עדכון דירוג חודשי (${esc(mn)})</h3><p>מדליקים את המחשב עם Chrome ואפליקציית Claude פתוחה, וכותבים ל-Claude: "תריצי את הדירוג". כשהדירוג של החודש נשמר, ההודעה נעלמת לבד.</p><div class="remb"><button class="rok" type="button" data-remdone="rk">${ic('check')}עשיתי</button></div></section>`)}
+  if(rkReady&&new Date()>=k.rkFrom&&!RANKS.some(r=>r.id===k.rk)&&remDone.rk!==k.rk&&remLs('rk')!==k.rk){const mn=k.rkFrom.toLocaleDateString('he-IL',{month:'long'});out.push(`<section class="rem" role="status" data-rem="rk"><h3>עדכון דירוג חודשי (${esc(mn)})</h3><p>מדליקים את המחשב עם Chrome ואפליקציית Claude פתוחה, וכותבים ל-Claude: "תריצי את הדירוג". כשהדירוג של החודש נשמר, ההודעה נעלמת לבד.</p><div class="remb"><button class="rok" type="button" data-remdone="rk">${ic('check')}עשיתי</button></div></section>`)}
   return out.join('')}
 function renderHome(){
   const now=new Date(),dd=now.getDay(),w=ymd(sunday(now)),mh=monthHist().filter(h=>!h.ses.cancelled);
